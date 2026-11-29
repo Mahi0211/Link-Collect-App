@@ -691,7 +691,7 @@ export const Sidebar = ({
                           </div>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                          {onShareCollection && collection.id && (
+                          {onShareCollection && collection.id && collection.isPublic && collection.shareSlug && (
                             <button
                               type="button"
                               onClick={(e) => {

@@ -37,7 +37,6 @@ import { ImportExportModal } from './ImportExportModal';
 import { QrCodeModal } from './QrCodeModal';
 import { SurpriseMeModal } from './SurpriseMeModal';
 import { BookmarkletModal } from './BookmarkletModal';
-import { SharedCollectionView } from './SharedCollectionView';
 import { BulkActionBar } from './BulkActionBar';
 import { FilterPopover, INITIAL_FILTERS, countActiveFilters } from './FilterPopover';
 import { FriendsModal } from './FriendsModal';
@@ -312,13 +311,6 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
   const [saveModalItem, setSaveModalItem] = useState(null);
 
   // Extended Feature Modals & States
-  const [sharedCollectionId, setSharedCollectionId] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      return params.get('share');
-    }
-    return null;
-  });
   const [bookmarkletPrefill, setBookmarkletPrefill] = useState({ url: '', title: '' });
   const [isImportExportOpen, setIsImportExportOpen] = useState(false);
   const [isSurpriseMeOpen, setIsSurpriseMeOpen] = useState(false);
@@ -381,13 +373,20 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
 
   // Share Collection Handler
   const handleShareCollection = (collection) => {
-    const colId = collection.id;
-    if (!colId) {
+    if (!collection?.id) {
       showToast('This collection is only saved locally. Sync with account to share.', 'warning');
       return;
     }
-    const shareUrl = `${window.location.origin}/?share=${colId}`;
-    navigator.clipboard.writeText(shareUrl);
+    if (!collection.isPublic) {
+      showToast(`"${collection.collectionName || collection.name}" is private. Set it to Public to share.`, 'warning');
+      return;
+    }
+    if (!collection.shareSlug) {
+      showToast('Share link unavailable. Refresh collections and try again.', 'warning');
+      return;
+    }
+    const shareUrl = `${window.location.origin}/?share=${encodeURIComponent(collection.shareSlug)}`;
+    navigator.clipboard?.writeText(shareUrl);
     showToast(`Public link for "${collection.collectionName || collection.name}" copied to clipboard!`, 'success');
   };
 
@@ -893,13 +892,13 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     if (!col?.id) return;
     try {
       const nextPublic = !col.isPublic;
-      await api.updateCollection(col.id, {
+      const updatedCol = await api.updateCollection(col.id, {
         collectionName: col.collectionName || col.name,
         description: col.description,
         isPublic: nextPublic
       });
       setCollections((prev) =>
-        prev.map((c) => (c.id === col.id ? { ...c, isPublic: nextPublic } : c))
+        prev.map((c) => (c.id === col.id ? { ...c, ...updatedCol, isPublic: nextPublic } : c))
       );
       showToast(nextPublic ? 'Collection is now Public 🌐' : 'Collection is now Private 🔒', 'info');
     } catch (err) {
@@ -1290,19 +1289,6 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     }
     return { title: 'Bookmarks', subtitle: '' };
   }, [activeView, activeCollectionId, collections, collectionCounts, searchQuery, selectedTag, displayedLinks.length, allLinks.length, favorites.length, readLater.length, archive.length, isLoadingApi, selectedFriend, activeFriendCol, friendLinks.length]);
-
-  // Public shared collection viewer mode
-  if (sharedCollectionId) {
-    return (
-      <SharedCollectionView
-        shareId={sharedCollectionId}
-        onExit={() => {
-          setSharedCollectionId(null);
-          window.history.replaceState({}, '', window.location.pathname);
-        }}
-      />
-    );
-  }
 
   return (
     <div

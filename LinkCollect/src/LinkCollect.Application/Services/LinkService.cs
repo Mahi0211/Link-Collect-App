@@ -136,22 +136,7 @@ public class LinkService : ILinkService
         int? collectionId = request.CollectionId;
         if (!collectionId.HasValue && !string.IsNullOrWhiteSpace(request.CollectionName))
         {
-            var colName = request.CollectionName.Trim();
-            var col = await _context.Collections
-                .FirstOrDefaultAsync(c => c.UserId == userId && c.Name.ToLower() == colName.ToLower(), cancellationToken);
-
-            if (col == null)
-            {
-                col = new Collection
-                {
-                    UserId = userId,
-                    Name = colName,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                };
-                _context.Collections.Add(col);
-                await _context.SaveChangesAsync(cancellationToken);
-            }
+            var col = await GetOrCreateCollectionByNameAsync(userId, request.CollectionName, cancellationToken);
             collectionId = col.Id;
         }
 
@@ -243,22 +228,7 @@ public class LinkService : ILinkService
         }
         else if (!string.IsNullOrWhiteSpace(request.CollectionName))
         {
-            var colName = request.CollectionName.Trim();
-            var col = await _context.Collections
-                .FirstOrDefaultAsync(c => c.UserId == userId && c.Name.ToLower() == colName.ToLower(), cancellationToken);
-
-            if (col == null)
-            {
-                col = new Collection
-                {
-                    UserId = userId,
-                    Name = colName,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                };
-                _context.Collections.Add(col);
-                await _context.SaveChangesAsync(cancellationToken);
-            }
+            var col = await GetOrCreateCollectionByNameAsync(userId, request.CollectionName, cancellationToken);
             linkItem.CollectionId = col.Id;
         }
 
@@ -385,23 +355,7 @@ public class LinkService : ILinkService
         foreach (var colDto in seedData.Collections)
         {
             if (string.IsNullOrWhiteSpace(colDto.CollectionName)) continue;
-            var colName = colDto.CollectionName.Trim();
-
-            var collection = await _context.Collections
-                .FirstOrDefaultAsync(c => c.UserId == userId && c.Name.ToLower() == colName.ToLower(), cancellationToken);
-
-            if (collection == null)
-            {
-                collection = new Collection
-                {
-                    UserId = userId,
-                    Name = colName,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                };
-                _context.Collections.Add(collection);
-                await _context.SaveChangesAsync(cancellationToken);
-            }
+            var collection = await GetOrCreateCollectionByNameAsync(userId, colDto.CollectionName, cancellationToken);
 
             foreach (var rawUrl in colDto.Links)
             {
@@ -637,16 +591,7 @@ public class LinkService : ILinkService
             int? colId = item.CollectionId;
             if ((!colId.HasValue || colId.Value <= 0) && !string.IsNullOrWhiteSpace(item.CollectionName))
             {
-                var colName = item.CollectionName.Trim();
-                var col = await _context.Collections
-                    .FirstOrDefaultAsync(c => c.UserId == userId && c.Name.ToLower() == colName.ToLower(), cancellationToken);
-
-                if (col == null)
-                {
-                    col = new Collection { UserId = userId, Name = colName, CreatedAt = now, UpdatedAt = now };
-                    _context.Collections.Add(col);
-                    await _context.SaveChangesAsync(cancellationToken);
-                }
+                var col = await GetOrCreateCollectionByNameAsync(userId, item.CollectionName, cancellationToken);
                 colId = col.Id;
             }
 
@@ -689,35 +634,89 @@ public class LinkService : ILinkService
         return added;
     }
 
-    public async Task<PublicCollectionDto> GetPublicCollectionAsync(int collectionId, CancellationToken cancellationToken = default)
+    public async Task<PublicCollectionDto> GetPublicCollectionAsync(string shareSlug, CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(shareSlug) || shareSlug.Trim().Length > 64)
+        {
+            throw new NotFoundException("Collection not found or not available.");
+        }
+
+        var normalizedSlug = shareSlug.Trim();
         var col = await _context.Collections
-            .Include(c => c.User)
-            .Include(c => c.Links)
-                .ThenInclude(l => l.LinkTags)
-                    .ThenInclude(lt => lt.Tag)
-            .FirstOrDefaultAsync(c => c.Id == collectionId, cancellationToken);
+            .AsNoTracking()
+            .Where(c => c.ShareSlug == normalizedSlug && c.IsPublic)
+            .Select(c => new
+            {
+                c.Id,
+                c.UserId,
+                c.Name,
+                c.Description,
+                c.ShareSlug,
+                c.CreatedAt,
+                AuthorName = c.User != null ? (c.User.Name ?? c.User.Username) : null
+            })
+            .FirstOrDefaultAsync(cancellationToken);
 
         if (col == null)
         {
             throw new NotFoundException("Collection not found or not available.");
         }
 
-        var publicLinks = col.Links
-            .Where(l => !l.IsArchived)
+        var links = await _context.Links
+            .AsNoTracking()
+            .Include(l => l.LinkTags)
+                .ThenInclude(lt => lt.Tag)
+            .Where(l => l.CollectionId == col.Id && l.IsPublic && !l.IsArchived && l.UserId == col.UserId)
             .OrderByDescending(l => l.CreatedAt)
-            .Select(MapToDto)
+            .ToListAsync(cancellationToken);
+
+        var publicLinks = links
+            .Where(l => IsHttpOrHttpsUrl(l.Url))
+            .Select(l => MapToDto(l, col.Name))
             .ToList();
 
         return new PublicCollectionDto
         {
-            Id = col.Id,
+            ShareSlug = col.ShareSlug ?? normalizedSlug,
             Name = col.Name,
-            AuthorName = col.User?.Name ?? col.User?.Username ?? "LinkCollect Curator",
+            Description = col.Description,
+            AuthorName = col.AuthorName ?? "LinkCollect Curator",
             CreatedAt = col.CreatedAt,
             LinksCount = publicLinks.Count,
             Links = publicLinks
         };
+    }
+
+    private async Task<Collection> GetOrCreateCollectionByNameAsync(int userId, string rawName, CancellationToken cancellationToken)
+    {
+        var colName = rawName.Trim();
+        var col = await _context.Collections
+            .FirstOrDefaultAsync(c => c.UserId == userId && c.Name.ToLower() == colName.ToLower(), cancellationToken);
+
+        if (col != null)
+        {
+            return col;
+        }
+
+        var now = DateTime.UtcNow;
+        col = new Collection
+        {
+            UserId = userId,
+            Name = colName,
+            ShareSlug = Collection.GenerateShareSlug(),
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        _context.Collections.Add(col);
+        await _context.SaveChangesAsync(cancellationToken);
+        return col;
+    }
+
+    private static bool IsHttpOrHttpsUrl(string? rawUrl)
+    {
+        if (string.IsNullOrWhiteSpace(rawUrl)) return false;
+        return Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
     }
 
     private async Task AttachTagsAsync(int userId, LinkItem linkItem, IEnumerable<string> tagNames, CancellationToken cancellationToken)
@@ -749,14 +748,16 @@ public class LinkService : ILinkService
         }
     }
 
-    private static LinkDto MapToDto(LinkItem l)
+    private static LinkDto MapToDto(LinkItem l) => MapToDto(l, l.Collection?.Name);
+
+    private static LinkDto MapToDto(LinkItem l, string? collectionName)
     {
         return new LinkDto
         {
             Id = l.Id,
             Url = l.Url,
             CollectionId = l.CollectionId,
-            CollectionName = l.Collection?.Name ?? string.Empty,
+            CollectionName = collectionName ?? string.Empty,
             Title = l.Title,
             Domain = l.Domain,
             Notes = l.Notes,

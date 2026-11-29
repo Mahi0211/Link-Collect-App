@@ -48,6 +48,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             entity.Property(c => c.Name).IsRequired().HasMaxLength(150);
             entity.Property(c => c.Description).HasMaxLength(500);
             entity.Property(c => c.IsPublic).HasDefaultValue(false);
+            entity.Property(c => c.ShareSlug).HasMaxLength(64);
+            entity.HasIndex(c => c.ShareSlug).IsUnique();
             entity.HasIndex(c => new { c.UserId, c.Name });
             entity.HasIndex(c => new { c.UserId, c.IsPublic });
 

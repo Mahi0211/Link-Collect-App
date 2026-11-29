@@ -344,3 +344,21 @@ export const getSuggestedTags = (url) => {
 
   return tags;
 };
+
+/**
+ * Validates that an external link uses an explicit http/https protocol before rendering or opening it.
+ */
+export const toSafeHttpUrl = (rawUrl) => {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.href;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};

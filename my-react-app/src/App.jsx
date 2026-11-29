@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { LoginPage } from './components/LoginPage';
 import rawData from './sample-data.json';
 import LinkCollectionsApp from './components/Linkcollectionsapp';
+import { SharedCollectionView } from './components/SharedCollectionView';
 import { clearUserSession } from './utils/api';
 
 const data = {
@@ -87,6 +88,22 @@ export default function App() {
     }
   });
 
+  // Detect public collection share links before gating on login
+  const [sharedSlug, setSharedSlug] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('share');
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setSharedSlug(new URLSearchParams(window.location.search).get('share'));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   useEffect(() => {
     const handleUnauthorized = () => {
       clearUserSession();
@@ -127,6 +144,21 @@ export default function App() {
   //     </div>
   //   );
   // }
+
+  const handleExitShare = () => {
+    setSharedSlug(null);
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  };
+
+  if (sharedSlug) {
+    return (
+      <ErrorBoundary>
+        <SharedCollectionView shareId={sharedSlug} onExit={handleExitShare} />
+      </ErrorBoundary>
+    );
+  }
 
   if (!isLoggedIn) {
     return (

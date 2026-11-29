@@ -347,8 +347,8 @@ class ApiClient {
     });
   }
 
-  async getPublicCollection(collectionId) {
-    return await this.request(`/collections/public/${collectionId}`);
+  async getPublicCollection(shareSlug) {
+    return await this.request(`/collections/public/${encodeURIComponent(shareSlug)}`);
   }
 }
 

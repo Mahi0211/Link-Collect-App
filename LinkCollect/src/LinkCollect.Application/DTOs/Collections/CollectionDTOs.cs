@@ -8,6 +8,7 @@ public class CollectionDto
     public string CollectionName { get; set; } = string.Empty;
     public string? Description { get; set; }
     public bool IsPublic { get; set; }
+    public string? ShareSlug { get; set; }
     public int TotalLinks { get; set; }
     public double AverageRating { get; set; }
     public int TotalRatings { get; set; }

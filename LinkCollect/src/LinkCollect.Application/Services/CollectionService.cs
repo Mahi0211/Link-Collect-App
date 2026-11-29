@@ -18,6 +18,7 @@ public class CollectionService : ICollectionService
     public async Task<List<CollectionDto>> GetUserCollectionsAsync(int userId, CancellationToken cancellationToken = default)
     {
         return await _context.Collections
+            .AsNoTracking()
             .Where(c => c.UserId == userId)
             .OrderBy(c => c.CreatedAt)
             .Select(c => new CollectionDto
@@ -26,6 +27,7 @@ public class CollectionService : ICollectionService
                 CollectionName = c.Name,
                 Description = c.Description,
                 IsPublic = c.IsPublic,
+                ShareSlug = c.IsPublic ? c.ShareSlug : null,
                 TotalLinks = c.Links.Count,
                 AverageRating = c.Ratings.Any() ? Math.Round(c.Ratings.Average(r => r.Score), 1) : 0,
                 TotalRatings = c.Ratings.Count,
@@ -53,6 +55,7 @@ public class CollectionService : ICollectionService
             Name = trimmedName,
             Description = request.Description?.Trim(),
             IsPublic = request.IsPublic,
+            ShareSlug = Collection.GenerateShareSlug(),
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         };
@@ -66,6 +69,7 @@ public class CollectionService : ICollectionService
             CollectionName = collection.Name,
             Description = collection.Description,
             IsPublic = collection.IsPublic,
+            ShareSlug = collection.IsPublic ? collection.ShareSlug : null,
             TotalLinks = 0,
             AverageRating = 0,
             TotalRatings = 0,
@@ -107,7 +111,13 @@ public class CollectionService : ICollectionService
 
         if (request.IsPublic.HasValue)
         {
+            var wasPublic = collection.IsPublic;
             collection.IsPublic = request.IsPublic.Value;
+            // Issue a fresh share slug when transitioning Private -> Public so previously revoked links cannot reactivate
+            if (collection.IsPublic && (!wasPublic || string.IsNullOrWhiteSpace(collection.ShareSlug)))
+            {
+                collection.ShareSlug = Collection.GenerateShareSlug();
+            }
         }
 
         collection.UpdatedAt = DateTime.UtcNow;
@@ -120,6 +130,7 @@ public class CollectionService : ICollectionService
             CollectionName = collection.Name,
             Description = collection.Description,
             IsPublic = collection.IsPublic,
+            ShareSlug = collection.IsPublic ? collection.ShareSlug : null,
             TotalLinks = collection.Links.Count,
             AverageRating = collection.Ratings.Any() ? Math.Round(collection.Ratings.Average(r => r.Score), 1) : 0,
             TotalRatings = collection.Ratings.Count,

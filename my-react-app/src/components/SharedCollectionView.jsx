@@ -13,7 +13,7 @@ import {
   Calendar
 } from 'lucide-react';
 import { api } from '../utils/api';
-import { getFaviconUrl } from '../utils/linkUtils';
+import { getFaviconUrl, toSafeHttpUrl } from '../utils/linkUtils';
 
 export function SharedCollectionView({ shareId, onExit }) {
   const [collection, setCollection] = useState(null);
@@ -82,15 +82,23 @@ export function SharedCollectionView({ shareId, onExit }) {
   });
 
   const handleCopyAll = () => {
-    const urls = filteredLinks.map(l => l.url || l.link).join('\n');
-    navigator.clipboard.writeText(urls);
-    setCopiedAll(true);
-    setTimeout(() => setCopiedAll(false), 2000);
+    const urls = filteredLinks
+      .map(l => toSafeHttpUrl(l.url || l.link))
+      .filter(Boolean)
+      .join('\n');
+    if (urls) {
+      navigator.clipboard?.writeText(urls);
+      setCopiedAll(true);
+      setTimeout(() => setCopiedAll(false), 2000);
+    }
   };
 
   const handleOpenAll = () => {
-    if (confirm(`Open ${filteredLinks.length} links in new tabs?`)) {
-      filteredLinks.forEach(l => window.open(l.url || l.link, '_blank'));
+    const safeUrls = filteredLinks
+      .map(l => toSafeHttpUrl(l.url || l.link))
+      .filter(Boolean);
+    if (safeUrls.length > 0 && confirm(`Open ${safeUrls.length} links in new tabs?`)) {
+      safeUrls.forEach(safeUrl => window.open(safeUrl, '_blank', 'noopener,noreferrer'));
     }
   };
 
@@ -178,7 +186,8 @@ export function SharedCollectionView({ shareId, onExit }) {
         {/* Links Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredLinks.map((link) => {
-            const favicon = getFaviconUrl(link.url || link.link);
+            const safeUrl = toSafeHttpUrl(link.url || link.link);
+            const favicon = safeUrl ? getFaviconUrl(safeUrl) : null;
             return (
               <div
                 key={link.id}
@@ -219,19 +228,25 @@ export function SharedCollectionView({ shareId, onExit }) {
                   <span className="text-[11px] text-slate-400">
                     {link.rating ? '★'.repeat(link.rating) : ''}
                   </span>
-                  <a
-                    href={link.url || link.link}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{
-                      background: 'linear-gradient(135deg, #6661f1 0%, #793fed 100%)',
-                      boxShadow: '0 2px 8px rgba(102, 97, 241, 0.35)',
-                    }}
-                    className="text-white rounded-lg transition-all hover:-translate-y-0.5 hover:shadow-indigo-500/50 flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5"
-                  >
-                    <span>Visit</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
+                  {safeUrl ? (
+                    <a
+                      href={safeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        background: 'linear-gradient(135deg, #6661f1 0%, #793fed 100%)',
+                        boxShadow: '0 2px 8px rgba(102, 97, 241, 0.35)',
+                      }}
+                      className="text-white rounded-lg transition-all hover:-translate-y-0.5 hover:shadow-indigo-500/50 flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5"
+                    >
+                      <span>Visit</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  ) : (
+                    <span className="text-xs font-semibold text-slate-500 px-3 py-1.5 bg-slate-800 rounded-lg">
+                      Invalid URL
+                    </span>
+                  )}
                 </div>
               </div>
             );

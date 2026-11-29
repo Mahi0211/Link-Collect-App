@@ -46,8 +46,9 @@ public class BulkActionResultDto
 
 public class PublicCollectionDto
 {
-    public int Id { get; set; }
+    public string ShareSlug { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
     public string AuthorName { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
     public int LinksCount { get; set; }

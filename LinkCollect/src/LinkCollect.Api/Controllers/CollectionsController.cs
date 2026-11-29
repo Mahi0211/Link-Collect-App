@@ -50,10 +50,10 @@ public class CollectionsController : BaseApiController
     }
 
     [AllowAnonymous]
-    [HttpGet("public/{id:int}")]
-    public async Task<ActionResult<LinkCollect.Application.DTOs.Links.PublicCollectionDto>> GetPublicCollection(int id, CancellationToken cancellationToken)
+    [HttpGet("public/{shareSlug}")]
+    public async Task<ActionResult<LinkCollect.Application.DTOs.Links.PublicCollectionDto>> GetPublicCollection(string shareSlug, CancellationToken cancellationToken)
     {
-        var collection = await _linkService.GetPublicCollectionAsync(id, cancellationToken);
+        var collection = await _linkService.GetPublicCollectionAsync(shareSlug, cancellationToken);
         return Ok(collection);
     }
 }

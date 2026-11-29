@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace LinkCollect.Domain.Entities;
 
 public class Collection
@@ -7,6 +9,7 @@ public class Collection
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public bool IsPublic { get; set; }
+    public string? ShareSlug { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
@@ -14,4 +17,17 @@ public class Collection
     public User? User { get; set; }
     public ICollection<LinkItem> Links { get; set; } = new List<LinkItem>();
     public ICollection<CollectionRating> Ratings { get; set; } = new List<CollectionRating>();
+
+    /// <summary>
+    /// Generates an unguessable 128-bit URL-safe slug for public collection sharing.
+    /// </summary>
+    public static string GenerateShareSlug()
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        RandomNumberGenerator.Fill(bytes);
+        return Convert.ToBase64String(bytes)
+            .Replace("+", "-")
+            .Replace("/", "_")
+            .TrimEnd('=');
+    }
 }

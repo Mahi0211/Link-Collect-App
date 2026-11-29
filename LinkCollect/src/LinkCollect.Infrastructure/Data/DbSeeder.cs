@@ -30,8 +30,11 @@ public class DbSeeder
             // Ensure database schema is created
             await _context.Database.EnsureCreatedAsync();
 
-            // Ensure any newly added User profile columns exist in an existing database
+            // Ensure any newly added User/Collection/Link columns exist in an existing database
             await EnsureSchemaUpdatedAsync();
+
+            // Backfill unguessable ShareSlugs for existing collections
+            await EnsureCollectionShareSlugsAsync();
 
             // Always ensure the clean demo user exists
             await EnsureDemoUserAsync();
@@ -100,6 +103,7 @@ public class DbSeeder
                     {
                         UserId = user.Id,
                         Name = colDto.CollectionName.Trim(),
+                        ShareSlug = Collection.GenerateShareSlug(),
                         CreatedAt = DateTime.UtcNow,
                         UpdatedAt = DateTime.UtcNow
                     };
@@ -249,6 +253,53 @@ public class DbSeeder
         }
 
         await EnsureColumnAsync("Links", "links", "ThumbnailUrl", "LONGTEXT NULL");
+        await EnsureColumnAsync("Collections", "collections", "ShareSlug", "VARCHAR(64) NULL");
+    }
+
+    private async Task EnsureCollectionShareSlugsAsync()
+    {
+        try
+        {
+            var collectionsMissingSlug = await _context.Collections
+                .Where(c => string.IsNullOrEmpty(c.ShareSlug))
+                .ToListAsync();
+
+            if (collectionsMissingSlug.Count > 0)
+            {
+                foreach (var col in collectionsMissingSlug)
+                {
+                    col.ShareSlug = Collection.GenerateShareSlug();
+                }
+
+                await _context.SaveChangesAsync();
+                _logger.LogInformation("Backfilled ShareSlug for {Count} collections.", collectionsMissingSlug.Count);
+            }
+
+            var indexSqlStatements = new[]
+            {
+                "CREATE UNIQUE INDEX `IX_Collections_ShareSlug` ON `Collections` (`ShareSlug`);",
+                "CREATE UNIQUE INDEX `IX_Collections_ShareSlug` ON `collections` (`ShareSlug`);"
+            };
+
+            foreach (var indexSql in indexSqlStatements)
+            {
+                try
+                {
+#pragma warning disable EF1002
+                    await _context.Database.ExecuteSqlRawAsync(indexSql);
+#pragma warning restore EF1002
+                    break;
+                }
+                catch
+                {
+                    // Index already exists or alternate table casing
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error while ensuring collection share slugs.");
+        }
     }
 
     private async Task EnsureColumnAsync(string tablePascal, string tableLower, string col, string type)
