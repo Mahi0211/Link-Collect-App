@@ -29,7 +29,7 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import { themes } from '../utils/themes';
-import { getFaviconUrl, getDomainName, getLinkPreviewData } from '../utils/linkUtils';
+import { getFaviconUrl, getDomainName, getLinkPreviewData, toSafeHttpUrl } from '../utils/linkUtils';
 import { StarRating } from './StarRating';
 import { api } from '../utils/api';
 
@@ -122,6 +122,7 @@ export const LinkDetailDrawer = ({
     }
   }, [item]);
 
+  const safeHref = toSafeHttpUrl(url);
   const domain = getDomainName(url);
   const faviconUrl = getFaviconUrl(url);
   const preview = getLinkPreviewData(url, item?.thumbnailUrl);
@@ -559,11 +560,15 @@ export const LinkDetailDrawer = ({
                 <span>{healthStatus ? (healthStatus.isAlive ? `${healthStatus.statusCode} OK` : healthStatus.statusText) : 'Ping'}</span>
               </button>
               <a
-                href={url}
+                href={safeHref || undefined}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (!safeHref) {
+                    e.preventDefault();
+                    return;
+                  }
                   handleIncrementWatch();
                 }}
                 style={{

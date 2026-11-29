@@ -28,7 +28,7 @@ export function QrCodeModal({ isOpen, onClose, link }) {
       document.body.removeChild(a);
       URL.revokeObjectURL(blobUrl);
     } catch {
-      window.open(qrImageUrl, '_blank');
+      window.open(qrImageUrl, '_blank', 'noopener,noreferrer');
     }
   };
 

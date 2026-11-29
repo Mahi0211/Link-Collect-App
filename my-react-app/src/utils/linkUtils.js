@@ -1,9 +1,11 @@
 // Enhanced Link and Metadata Utilities
 
 export const getFaviconUrl = (url) => {
+  const safeUrl = toSafeHttpUrl(url);
+  if (!safeUrl) return null;
   try {
-    const domain = new URL(url).hostname;
-    return `https://www.google.com/s2/favicons?sz=128&domain=${domain}`;
+    const domain = new URL(safeUrl).hostname;
+    return domain ? `https://www.google.com/s2/favicons?sz=128&domain=${domain}` : null;
   } catch {
     return null;
   }

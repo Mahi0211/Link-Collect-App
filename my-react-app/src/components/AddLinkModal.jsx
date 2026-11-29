@@ -17,7 +17,7 @@ import {
   FileText
 } from 'lucide-react';
 import { themes } from '../utils/themes';
-import { getDomainName, getPageTitle, getSuggestedTags } from '../utils/linkUtils';
+import { getDomainName, getPageTitle, getSuggestedTags, toSafeHttpUrl } from '../utils/linkUtils';
 import { api } from '../utils/api';
 
 export const AddLinkModal = ({
@@ -170,10 +170,15 @@ export const AddLinkModal = ({
     e.preventDefault();
     if (!url.trim()) return;
 
-    // Ensure valid protocol
-    let finalUrl = url.trim();
-    if (!/^https?:\/\//i.test(finalUrl)) {
-      finalUrl = 'https://' + finalUrl;
+    // Validate explicit scheme or prepend https:// only when no scheme is supplied
+    const rawUrl = url.trim();
+    const hasExplicitScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawUrl);
+    const candidateUrl = hasExplicitScheme ? rawUrl : `https://${rawUrl}`;
+    const finalUrl = toSafeHttpUrl(candidateUrl);
+
+    if (!finalUrl) {
+      onShowToast?.('Please enter a valid http:// or https:// URL', 'error');
+      return;
     }
 
     const finalTitle = title.trim() || getPageTitle(finalUrl);

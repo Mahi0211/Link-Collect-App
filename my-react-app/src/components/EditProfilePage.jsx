@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import { themes } from '../utils/themes';
 import { api } from '../utils/api';
+import { toSafeHttpUrl } from '../utils/linkUtils';
 
 const parseSocialLinks = (raw) => {
   if (!raw) return {};
@@ -1746,9 +1747,12 @@ export function EditProfilePage({
                   {mostViewedLink.watchCount || 0} {mostViewedLink.watchCount === 1 ? 'total visit' : 'total visits'}
                 </span>
                 <a
-                  href={mostViewedLink.url}
+                  href={toSafeHttpUrl(mostViewedLink.url) || undefined}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
+                  onClick={(e) => {
+                    if (!toSafeHttpUrl(mostViewedLink.url)) e.preventDefault();
+                  }}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -1865,7 +1869,15 @@ export function EditProfilePage({
                   <Folder size={12} color={colors.textTertiary} />
                   <span>Pinned to Favourites</span>
                 </span>
-                <a href={recentlyFavorited.url} target="_blank" rel="noreferrer" style={{ color: colors.accent, display: 'flex', alignItems: 'center' }}>
+                <a
+                  href={toSafeHttpUrl(recentlyFavorited.url) || undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => {
+                    if (!toSafeHttpUrl(recentlyFavorited.url)) e.preventDefault();
+                  }}
+                  style={{ color: colors.accent, display: 'flex', alignItems: 'center' }}
+                >
                   <ExternalLink size={13} />
                 </a>
               </div>

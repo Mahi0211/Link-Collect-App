@@ -1,4 +1,5 @@
 // Netscape Bookmark Format, JSON, and CSV Parser & Exporter
+import { toSafeHttpUrl } from './linkUtils';
 
 export function parseNetscapeBookmarks(htmlContent) {
   const parser = new DOMParser();
@@ -23,8 +24,8 @@ export function parseNetscapeBookmarks(htmlContent) {
           if (nextFolder) collectionsFound.add(nextFolder);
         }
 
-        if (a && a.href && !a.href.startsWith('place:') && !a.href.startsWith('chrome:')) {
-          const url = a.href;
+        const url = a ? toSafeHttpUrl(a.href) : null;
+        if (url) {
           const title = a.textContent.trim() || url;
           const rawTags = a.getAttribute('tags') || '';
           const tags = rawTags ? rawTags.split(',').map(t => t.trim()).filter(Boolean) : [];
@@ -54,8 +55,8 @@ export function parseNetscapeBookmarks(htmlContent) {
     // Fallback: parse all <a> tags directly
     const allAnchors = doc.querySelectorAll('a[href]');
     allAnchors.forEach(a => {
-      const url = a.href;
-      if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+      const url = toSafeHttpUrl(a.href);
+      if (url) {
         links.push({
           url,
           title: a.textContent.trim() || url,
@@ -102,8 +103,9 @@ export function parseCsvBookmarks(csvContent) {
     }
     row.push(entry.trim());
 
-    const url = (urlIdx >= 0 ? row[urlIdx] : row[0])?.replace(/^['"]|['"]$/g, '');
-    if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+    const rawUrl = (urlIdx >= 0 ? row[urlIdx] : row[0])?.replace(/^['"]|['"]$/g, '');
+    const url = toSafeHttpUrl(rawUrl);
+    if (url) {
       const title = (titleIdx >= 0 ? row[titleIdx] : '')?.replace(/^['"]|['"]$/g, '') || url;
       const col = (colIdx >= 0 ? row[colIdx] : '')?.replace(/^['"]|['"]$/g, '') || 'Imported';
       const rawTags = (tagsIdx >= 0 ? row[tagsIdx] : '')?.replace(/^['"]|['"]$/g, '');
@@ -145,8 +147,10 @@ export function exportToNetscapeHtml(links, collectionName = 'LinkCollect Bookma
   for (const [colName, colLinks] of Object.entries(grouped)) {
     html += `    <DT><H3 ADD_DATE="${timestamp}" LAST_MODIFIED="${timestamp}">${escapeHtml(colName)}</H3>\n    <DL><p>\n`;
     for (const link of colLinks) {
+      const safeUrl = toSafeHttpUrl(link.url || link.link);
+      if (!safeUrl) continue;
       const tagsAttr = link.customTags?.length ? ` TAGS="${escapeHtml(link.customTags.join(','))}"` : '';
-      html += `        <DT><A HREF="${escapeHtml(link.url || link.link)}" ADD_DATE="${timestamp}"${tagsAttr}>${escapeHtml(link.title || link.url)}</A>\n`;
+      html += `        <DT><A HREF="${escapeHtml(safeUrl)}" ADD_DATE="${timestamp}"${tagsAttr}>${escapeHtml(link.title || safeUrl)}</A>\n`;
     }
     html += `    </DL><p>\n`;
   }

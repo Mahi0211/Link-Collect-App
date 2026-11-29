@@ -6,7 +6,8 @@ import {
   getFaviconUrl,
   getLinkPreviewData,
   isYouTubeUrl,
-  resolveLinkThumbnail
+  resolveLinkThumbnail,
+  toSafeHttpUrl
 } from '../utils/linkUtils';
 import { api } from '../utils/api';
 
@@ -280,10 +281,14 @@ export function SurpriseMeModal({
               </button>
 
               <a
-                href={currentUrl}
+                href={toSafeHttpUrl(currentUrl) || undefined}
                 target="_blank"
-                rel="noreferrer"
-                onClick={() => {
+                rel="noopener noreferrer"
+                onClick={(e) => {
+                  if (!toSafeHttpUrl(currentUrl)) {
+                    e.preventDefault();
+                    return;
+                  }
                   if (!currentLink.watched) onMarkRead?.(currentUrl);
                   onClose();
                 }}

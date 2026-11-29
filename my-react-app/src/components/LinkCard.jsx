@@ -28,7 +28,8 @@ import {
   getEstimatedReadingTime,
   getLinkPreviewData,
   isYouTubeUrl,
-  resolveLinkThumbnail
+  resolveLinkThumbnail,
+  toSafeHttpUrl
 } from '../utils/linkUtils';
 import { api } from '../utils/api';
 import { StarRating } from './StarRating';
@@ -76,6 +77,7 @@ export const LinkCard = ({
   const isDark = theme === 'dark';
 
   const url = typeof link === 'string' ? link : link.url || '';
+  const safeHref = toSafeHttpUrl(url);
   const [resolvedThumbnail, setResolvedThumbnail] = useState(savedThumbnailUrl ?? null);
 
   useEffect(() => {
@@ -85,11 +87,10 @@ export const LinkCard = ({
   // Lazily fetch & backfill OpenGraph thumbnail once for legacy saved links missing thumbnailUrl
   useEffect(() => {
     if (resolvedThumbnail !== null && resolvedThumbnail !== undefined) return;
-    if (!id || isReadOnly || !url || isYouTubeUrl(url)) return;
-    if (!/^https?:\/\//i.test(url)) return;
+    if (!id || isReadOnly || !safeHref || isYouTubeUrl(safeHref)) return;
 
     let isMounted = true;
-    resolveLinkThumbnail(url, (u) => api.scrapeMetadata(u)).then((result) => {
+    resolveLinkThumbnail(safeHref, (u) => api.scrapeMetadata(u)).then((result) => {
       if (!isMounted || result === null) return;
       setResolvedThumbnail(result);
       if (onBackfillThumbnail) {
@@ -304,11 +305,15 @@ export const LinkCard = ({
                 <Heart size={16} fill={isFavorite ? colors.favorite : 'none'} />
               </button>
               <a
-                href={url}
+                href={safeHref || undefined}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (!safeHref) {
+                    e.preventDefault();
+                    return;
+                  }
                   if (onToggleWatched && !watched) onToggleWatched(url);
                 }}
                 style={{
@@ -481,10 +486,13 @@ export const LinkCard = ({
                   </button>
                 )}
                 <a
-                  href={url}
+                  href={safeHref || undefined}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!safeHref) e.preventDefault();
+                  }}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -605,11 +613,15 @@ export const LinkCard = ({
                 {/* Desktop External Link */}
                 <a
                   className="list-card-desktop-action"
-                  href={url}
+                  href={safeHref || undefined}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={(e) => {
                     e.stopPropagation();
+                    if (!safeHref) {
+                      e.preventDefault();
+                      return;
+                    }
                     if (onToggleWatched && !watched) onToggleWatched(url);
                   }}
                   style={{
@@ -1233,10 +1245,13 @@ export const LinkCard = ({
               )}
 
               <a
-                href={url}
+                href={safeHref || undefined}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (!safeHref) e.preventDefault();
+                }}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -1299,11 +1314,15 @@ export const LinkCard = ({
               </button>
 
               <a
-                href={url}
+                href={safeHref || undefined}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (!safeHref) {
+                    e.preventDefault();
+                    return;
+                  }
                   if (onToggleWatched && !watched) onToggleWatched(url);
                 }}
                 style={{

@@ -45,9 +45,11 @@ public class CreateLinkDto
     public bool IsFavorite { get; set; }
     public bool IsReadLater { get; set; }
     public bool IsArchived { get; set; }
+    [Range(0, 5)]
     public int Rating { get; set; }
     public string? Review { get; set; }
     public bool Watched { get; set; }
+    [Range(0, int.MaxValue)]
     public int WatchCount { get; set; }
     public bool RewatchWorthy { get; set; }
 }
@@ -65,9 +67,11 @@ public class UpdateLinkDto
     public bool? IsFavorite { get; set; }
     public bool? IsReadLater { get; set; }
     public bool? IsArchived { get; set; }
+    [Range(0, 5)]
     public int? Rating { get; set; }
     public string? Review { get; set; }
     public bool? Watched { get; set; }
+    [Range(0, int.MaxValue)]
     public int? WatchCount { get; set; }
     public bool? RewatchWorthy { get; set; }
 }

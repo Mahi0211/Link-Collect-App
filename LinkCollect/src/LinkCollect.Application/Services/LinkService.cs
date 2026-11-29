@@ -126,14 +126,31 @@ public class LinkService : ILinkService
 
     public async Task<LinkDto> CreateLinkAsync(int userId, CreateLinkDto request, CancellationToken cancellationToken = default)
     {
-        var url = request.Url.Trim();
+        var url = NormalizeAndValidateHttpUrl(request.Url, "Link URL");
+        if (request.Rating < 0 || request.Rating > 5)
+        {
+            throw new BadRequestException("Rating must be between 0 and 5.");
+        }
+
         var domain = ExtractDomain(url);
         var title = !string.IsNullOrWhiteSpace(request.Title) ? request.Title.Trim() : GetFallbackTitle(url, domain);
         var thumbnailUrl = request.ThumbnailUrl != null
-            ? request.ThumbnailUrl.Trim()
+            ? SanitizeOptionalThumbnailUrl(request.ThumbnailUrl)
             : await TryScrapeThumbnailAsync(url, cancellationToken);
 
-        int? collectionId = request.CollectionId;
+        int? collectionId = null;
+        if (request.CollectionId.HasValue)
+        {
+            if (request.CollectionId.Value < 0)
+            {
+                throw new BadRequestException("Invalid collection identifier.");
+            }
+            if (request.CollectionId.Value > 0)
+            {
+                await ValidateCollectionOwnershipAsync(userId, request.CollectionId.Value, cancellationToken);
+                collectionId = request.CollectionId.Value;
+            }
+        }
         if (!collectionId.HasValue && !string.IsNullOrWhiteSpace(request.CollectionName))
         {
             var col = await GetOrCreateCollectionByNameAsync(userId, request.CollectionName, cancellationToken);
@@ -156,7 +173,7 @@ public class LinkService : ILinkService
             Rating = request.Rating,
             Review = request.Review?.Trim() ?? string.Empty,
             Watched = request.Watched,
-            WatchCount = request.WatchCount,
+            WatchCount = Math.Max(0, request.WatchCount),
             RewatchWorthy = request.RewatchWorthy || request.Rating >= 4,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
@@ -192,7 +209,7 @@ public class LinkService : ILinkService
         var urlChanged = false;
         if (request.Url != null)
         {
-            var trimmedUrl = request.Url.Trim();
+            var trimmedUrl = NormalizeAndValidateHttpUrl(request.Url, "Link URL");
             urlChanged = !string.Equals(trimmedUrl, linkItem.Url, StringComparison.OrdinalIgnoreCase);
             linkItem.Url = trimmedUrl;
             linkItem.Domain = ExtractDomain(linkItem.Url);
@@ -210,7 +227,7 @@ public class LinkService : ILinkService
 
         if (request.ThumbnailUrl != null)
         {
-            linkItem.ThumbnailUrl = request.ThumbnailUrl.Trim();
+            linkItem.ThumbnailUrl = SanitizeOptionalThumbnailUrl(request.ThumbnailUrl);
         }
         else if (urlChanged)
         {
@@ -224,7 +241,19 @@ public class LinkService : ILinkService
 
         if (request.CollectionId.HasValue)
         {
-            linkItem.CollectionId = request.CollectionId.Value;
+            if (request.CollectionId.Value < 0)
+            {
+                throw new BadRequestException("Invalid collection identifier.");
+            }
+            if (request.CollectionId.Value > 0)
+            {
+                await ValidateCollectionOwnershipAsync(userId, request.CollectionId.Value, cancellationToken);
+                linkItem.CollectionId = request.CollectionId.Value;
+            }
+            else
+            {
+                linkItem.CollectionId = null;
+            }
         }
         else if (!string.IsNullOrWhiteSpace(request.CollectionName))
         {
@@ -238,6 +267,10 @@ public class LinkService : ILinkService
 
         if (request.Rating.HasValue)
         {
+            if (request.Rating.Value < 0 || request.Rating.Value > 5)
+            {
+                throw new BadRequestException("Rating must be between 0 and 5.");
+            }
             linkItem.Rating = request.Rating.Value;
             if (linkItem.Rating >= 4)
             {
@@ -247,7 +280,7 @@ public class LinkService : ILinkService
 
         if (request.Review != null) linkItem.Review = request.Review.Trim();
         if (request.Watched.HasValue) linkItem.Watched = request.Watched.Value;
-        if (request.WatchCount.HasValue) linkItem.WatchCount = request.WatchCount.Value;
+        if (request.WatchCount.HasValue) linkItem.WatchCount = Math.Max(0, request.WatchCount.Value);
         if (request.RewatchWorthy.HasValue) linkItem.RewatchWorthy = request.RewatchWorthy.Value;
 
         linkItem.UpdatedAt = DateTime.UtcNow;
@@ -334,6 +367,11 @@ public class LinkService : ILinkService
 
     public async Task<LinkDto> RateLinkAsync(int userId, int linkId, int rating, CancellationToken cancellationToken = default)
     {
+        if (rating < 0 || rating > 5)
+        {
+            throw new BadRequestException("Rating must be between 0 and 5.");
+        }
+
         var link = await _context.Links.FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId, cancellationToken);
         if (link == null) throw new NotFoundException("Link not found.");
 
@@ -359,7 +397,7 @@ public class LinkService : ILinkService
 
             foreach (var rawUrl in colDto.Links)
             {
-                if (string.IsNullOrWhiteSpace(rawUrl)) continue;
+                if (!IsHttpOrHttpsUrl(rawUrl)) continue;
                 var url = rawUrl.Trim();
 
                 var exists = await _context.Links.AnyAsync(l => l.UserId == userId && l.Url == url, cancellationToken);
@@ -390,7 +428,7 @@ public class LinkService : ILinkService
 
     public async Task<DuplicateCheckDto> CheckDuplicateAsync(int userId, string rawUrl, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(rawUrl))
+        if (!IsHttpOrHttpsUrl(rawUrl))
         {
             return new DuplicateCheckDto { Exists = false };
         }
@@ -439,9 +477,22 @@ public class LinkService : ILinkService
                 break;
 
             case "move":
+                int? validatedTargetCollectionId = null;
+                if (request.TargetCollectionId.HasValue)
+                {
+                    if (request.TargetCollectionId.Value < 0)
+                    {
+                        throw new BadRequestException("Invalid target collection.");
+                    }
+                    if (request.TargetCollectionId.Value > 0)
+                    {
+                        await ValidateCollectionOwnershipAsync(userId, request.TargetCollectionId.Value, cancellationToken);
+                        validatedTargetCollectionId = request.TargetCollectionId.Value;
+                    }
+                }
                 foreach (var link in links)
                 {
-                    link.CollectionId = request.TargetCollectionId > 0 ? request.TargetCollectionId : null;
+                    link.CollectionId = validatedTargetCollectionId;
                     link.UpdatedAt = DateTime.UtcNow;
                     count++;
                 }
@@ -581,40 +632,67 @@ public class LinkService : ILinkService
     {
         if (items == null || items.Count == 0) return 0;
 
+        if (items.Any(i => i.CollectionId.HasValue && i.CollectionId.Value < 0))
+        {
+            throw new BadRequestException("Invalid target collection identifier.");
+        }
+
+        var requestedCollectionIds = items
+            .Where(i => i.CollectionId.HasValue && i.CollectionId.Value > 0)
+            .Select(i => i.CollectionId!.Value)
+            .Distinct()
+            .ToList();
+
+        if (requestedCollectionIds.Count > 0)
+        {
+            var ownedCount = await _context.Collections
+                .CountAsync(c => c.UserId == userId && requestedCollectionIds.Contains(c.Id), cancellationToken);
+
+            if (ownedCount != requestedCollectionIds.Count)
+            {
+                throw new NotFoundException("Target collection not found.");
+            }
+        }
+
         int added = 0;
         var now = DateTime.UtcNow;
 
         foreach (var item in items)
         {
-            if (string.IsNullOrWhiteSpace(item.Url)) continue;
+            if (!IsHttpOrHttpsUrl(item.Url)) continue;
+            var normalizedUrl = item.Url.Trim();
 
-            int? colId = item.CollectionId;
-            if ((!colId.HasValue || colId.Value <= 0) && !string.IsNullOrWhiteSpace(item.CollectionName))
+            int? colId = item.CollectionId.HasValue && item.CollectionId.Value > 0 ? item.CollectionId.Value : null;
+            if (!colId.HasValue && !string.IsNullOrWhiteSpace(item.CollectionName))
             {
                 var col = await GetOrCreateCollectionByNameAsync(userId, item.CollectionName, cancellationToken);
                 colId = col.Id;
             }
 
-            var domain = ExtractDomain(item.Url);
-            var title = !string.IsNullOrWhiteSpace(item.Title) ? item.Title : GetFallbackTitle(item.Url, domain);
+            var domain = ExtractDomain(normalizedUrl);
+            var title = !string.IsNullOrWhiteSpace(item.Title) ? item.Title.Trim() : GetFallbackTitle(normalizedUrl, domain);
+            var sanitizedThumb = item.ThumbnailUrl != null && IsHttpOrHttpsUrl(item.ThumbnailUrl)
+                ? item.ThumbnailUrl.Trim()
+                : (item.ThumbnailUrl == string.Empty ? string.Empty : null);
 
             var link = new LinkItem
             {
                 UserId = userId,
                 CollectionId = colId,
-                Url = item.Url.Trim(),
+                Url = normalizedUrl,
                 Title = title,
                 Domain = domain,
-                Notes = item.Notes ?? string.Empty,
-                ThumbnailUrl = item.ThumbnailUrl?.Trim(),
+                Notes = item.Notes?.Trim() ?? string.Empty,
+                ThumbnailUrl = sanitizedThumb,
+                IsPublic = item.IsPublic ?? false,
                 IsFavorite = item.IsFavorite,
                 IsReadLater = item.IsReadLater,
                 IsArchived = item.IsArchived,
-                Rating = item.Rating,
-                Review = item.Review ?? string.Empty,
+                Rating = Math.Clamp(item.Rating, 0, 5),
+                Review = item.Review?.Trim() ?? string.Empty,
                 Watched = item.Watched,
-                WatchCount = item.WatchCount,
-                RewatchWorthy = item.RewatchWorthy,
+                WatchCount = Math.Max(0, item.WatchCount),
+                RewatchWorthy = item.RewatchWorthy || item.Rating >= 4,
                 CreatedAt = now,
                 UpdatedAt = now
             };
@@ -712,11 +790,56 @@ public class LinkService : ILinkService
         return col;
     }
 
+    private async Task ValidateCollectionOwnershipAsync(int userId, int collectionId, CancellationToken cancellationToken)
+    {
+        var ownsCollection = await _context.Collections
+            .AsNoTracking()
+            .AnyAsync(c => c.Id == collectionId && c.UserId == userId, cancellationToken);
+
+        if (!ownsCollection)
+        {
+            throw new NotFoundException("Collection not found.");
+        }
+    }
+
+    private static string NormalizeAndValidateHttpUrl(string? rawUrl, string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(rawUrl))
+        {
+            throw new BadRequestException($"{fieldName} is required.");
+        }
+
+        var trimmed = rawUrl.Trim();
+        if (!IsHttpOrHttpsUrl(trimmed))
+        {
+            throw new BadRequestException($"{fieldName} must be a valid http or https URL.");
+        }
+
+        return trimmed;
+    }
+
+    private static string SanitizeOptionalThumbnailUrl(string rawThumbnail)
+    {
+        var trimmed = rawThumbnail.Trim();
+        if (trimmed.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        if (!IsHttpOrHttpsUrl(trimmed))
+        {
+            throw new BadRequestException("Thumbnail URL must use http or https.");
+        }
+
+        return trimmed;
+    }
+
     private static bool IsHttpOrHttpsUrl(string? rawUrl)
     {
         if (string.IsNullOrWhiteSpace(rawUrl)) return false;
         return Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var uri)
-            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            && !string.IsNullOrWhiteSpace(uri.Host);
     }
 
     private async Task AttachTagsAsync(int userId, LinkItem linkItem, IEnumerable<string> tagNames, CancellationToken cancellationToken)
