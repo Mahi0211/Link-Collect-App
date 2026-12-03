@@ -8,6 +8,7 @@ using Scalar.AspNetCore;
 using LinkCollect.Application;
 using LinkCollect.Infrastructure;
 using LinkCollect.Infrastructure.Data;
+using LinkCollect.Infrastructure.Services;
 using LinkCollect.Api.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -30,22 +31,42 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.PropertyNameCaseInsensitive = true;
     });
 
-// Configure CORS
+// Configure CORS from allowlist (appsettings + optional CORS_ALLOWED_ORIGINS env var)
+var configuredOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+var envOriginsRaw = Environment.GetEnvironmentVariable("CORS_ALLOWED_ORIGINS");
+var envOrigins = string.IsNullOrWhiteSpace(envOriginsRaw)
+    ? Array.Empty<string>()
+    : envOriginsRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+var allowedOrigins = configuredOrigins
+    .Concat(envOrigins)
+    .Where(o => !string.IsNullOrWhiteSpace(o))
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.SetIsOriginAllowed(_ => true)
-              .AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowCredentials();
+        if (allowedOrigins.Length > 0)
+        {
+            policy.WithOrigins(allowedOrigins)
+                  .AllowAnyHeader()
+                  .AllowAnyMethod()
+                  .AllowCredentials();
+        }
+        else if (builder.Environment.IsDevelopment())
+        {
+            policy.WithOrigins("http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000")
+                  .AllowAnyHeader()
+                  .AllowAnyMethod()
+                  .AllowCredentials();
+        }
     });
 });
 
-// Configure JWT Authentication
-var jwtSecret = builder.Configuration["Jwt:SecretKey"] ?? "LinkCollectSuperSecureDevelopmentKey2026!@#$%^&*()_+UniqueKey";
-var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "LinkCollectApi";
-var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "LinkCollectFrontend";
+// Configure JWT Authentication using unified secret resolution (fail-fast if missing/weak)
+var (jwtSecret, jwtIssuer, jwtAudience, _) = JwtSettingsHelper.ResolveSettings(builder.Configuration);
 
 builder.Services.AddAuthentication(options =>
 {
@@ -54,7 +75,7 @@ builder.Services.AddAuthentication(options =>
 })
 .AddJwtBearer(options =>
 {
-    options.RequireHttpsMetadata = false;
+    options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
     options.SaveToken = true;
     options.TokenValidationParameters = new TokenValidationParameters
     {
@@ -71,17 +92,35 @@ builder.Services.AddAuthentication(options =>
 
 builder.Services.AddAuthorization();
 
-// Rate limiting for auth and API endpoints
+// Per-IP partitioned rate limiting for auth and profile endpoints
+static string GetClientPartitionKey(HttpContext context) =>
+    context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddFixedWindowLimiter(policyName: "AuthRateLimit", limiterOptions =>
-    {
-        limiterOptions.PermitLimit = 100;
-        limiterOptions.Window = TimeSpan.FromMinutes(1);
-        limiterOptions.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-        limiterOptions.QueueLimit = 0;
-    });
+
+    options.AddPolicy("AuthRateLimit", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: GetClientPartitionKey(httpContext),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            }));
+
+    options.AddPolicy("StrictAuthLimit", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: GetClientPartitionKey(httpContext),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 12,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            }));
 });
 
 // Modern OpenAPI documentation
@@ -89,22 +128,25 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// Automatically seed database schema and initial data
+// Automatically initialize schema and optional dev seeding
 using (var scope = app.Services.CreateScope())
 {
     var seeder = scope.ServiceProvider.GetRequiredService<DbSeeder>();
-    await seeder.SeedAsync();
+    await seeder.SeedAsync(app.Environment.IsDevelopment());
 }
 
 // HTTP request pipeline
 app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
 
-app.MapOpenApi();
-app.MapScalarApiReference(options =>
+if (app.Environment.IsDevelopment())
 {
-    options.WithTitle("LinkCollect API Reference");
-    options.WithTheme(ScalarTheme.Moon);
-});
+    app.MapOpenApi();
+    app.MapScalarApiReference(options =>
+    {
+        options.WithTitle("LinkCollect API Reference");
+        options.WithTheme(ScalarTheme.Moon);
+    });
+}
 
 app.UseCors("AllowFrontend");
 app.UseRateLimiter();

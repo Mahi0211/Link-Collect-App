@@ -170,7 +170,7 @@ export function EditProfilePage({
 
   const handleSendInvite = async (targetUser) => {
     try {
-      await api.sendFriendRequest(targetUser.username || targetUser.email);
+      await api.sendFriendRequest(targetUser.username);
       setInviteSentIds((prev) => new Set([...prev, targetUser.id]));
       showFeedback(`Invite sent to @${targetUser.username}!`);
     } catch (err) {

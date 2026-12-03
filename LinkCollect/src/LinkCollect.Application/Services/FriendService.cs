@@ -199,11 +199,11 @@ public class FriendService : IFriendService
     public async Task AcceptFriendRequestAsync(int currentUserId, int requestId, CancellationToken cancellationToken = default)
     {
         var request = await _context.FriendRequests
-            .FirstOrDefaultAsync(fr => fr.Id == requestId && fr.ReceiverId == currentUserId, cancellationToken);
+            .FirstOrDefaultAsync(fr => fr.Id == requestId && fr.ReceiverId == currentUserId && fr.Status == "Pending", cancellationToken);
 
         if (request == null)
         {
-            throw new NotFoundException("Friend request not found.");
+            throw new NotFoundException("Pending friend request not found.");
         }
 
         request.Status = "Accepted";
@@ -231,11 +231,11 @@ public class FriendService : IFriendService
     public async Task RejectFriendRequestAsync(int currentUserId, int requestId, CancellationToken cancellationToken = default)
     {
         var request = await _context.FriendRequests
-            .FirstOrDefaultAsync(fr => fr.Id == requestId && fr.ReceiverId == currentUserId, cancellationToken);
+            .FirstOrDefaultAsync(fr => fr.Id == requestId && fr.ReceiverId == currentUserId && fr.Status == "Pending", cancellationToken);
 
         if (request == null)
         {
-            throw new NotFoundException("Friend request not found.");
+            throw new NotFoundException("Pending friend request not found.");
         }
 
         _context.FriendRequests.Remove(request);
@@ -278,44 +278,77 @@ public class FriendService : IFriendService
 
         var q = query.Trim().ToLowerInvariant();
 
+        // Allow substring matching on public handles/names, and only exact match on email to prevent email harvesting
         var users = await _context.Users
+            .AsNoTracking()
             .Where(u => u.Id != currentUserId && (
                 u.Username.ToLower().Contains(q) ||
-                u.Email.ToLower().Contains(q) ||
-                u.Name.ToLower().Contains(q)
+                u.Name.ToLower().Contains(q) ||
+                u.Email.ToLower() == q
             ))
+            .OrderBy(u => u.Username)
+            .Select(u => new
+            {
+                u.Id,
+                u.Username,
+                u.Name,
+                u.AvatarUrl
+            })
             .Take(15)
             .ToListAsync(cancellationToken);
 
-        var result = new List<UserSearchDto>();
+        if (users.Count == 0)
+        {
+            return new List<UserSearchDto>();
+        }
 
+        var userIds = users.Select(u => u.Id).ToList();
+
+        var friendUserIds = (await _context.Friendships
+            .AsNoTracking()
+            .Where(f =>
+                (f.User1Id == currentUserId && userIds.Contains(f.User2Id)) ||
+                (f.User2Id == currentUserId && userIds.Contains(f.User1Id)))
+            .Select(f => f.User1Id == currentUserId ? f.User2Id : f.User1Id)
+            .ToListAsync(cancellationToken))
+            .ToHashSet();
+
+        var pendingRequests = await _context.FriendRequests
+            .AsNoTracking()
+            .Where(fr => fr.Status == "Pending" && (
+                (fr.SenderId == currentUserId && userIds.Contains(fr.ReceiverId)) ||
+                (fr.ReceiverId == currentUserId && userIds.Contains(fr.SenderId))))
+            .Select(fr => new { fr.Id, fr.SenderId, fr.ReceiverId })
+            .ToListAsync(cancellationToken);
+
+        var sentPendingSet = pendingRequests
+            .Where(r => r.SenderId == currentUserId)
+            .Select(r => r.ReceiverId)
+            .ToHashSet();
+
+        var receivedPendingMap = pendingRequests
+            .Where(r => r.ReceiverId == currentUserId)
+            .GroupBy(r => r.SenderId)
+            .ToDictionary(g => g.Key, g => g.First().Id);
+
+        var result = new List<UserSearchDto>(users.Count);
         foreach (var u in users)
         {
             var status = "None";
             int? reqId = null;
 
-            if (await AreFriendsAsync(currentUserId, u.Id, cancellationToken))
+            if (friendUserIds.Contains(u.Id))
             {
                 status = "Friends";
             }
-            else
+            else if (sentPendingSet.Contains(u.Id))
             {
-                var req = await _context.FriendRequests
-                    .FirstOrDefaultAsync(fr => (fr.SenderId == currentUserId && fr.ReceiverId == u.Id) ||
-                                               (fr.SenderId == u.Id && fr.ReceiverId == currentUserId), cancellationToken);
-
-                if (req != null && req.Status == "Pending")
-                {
-                    if (req.SenderId == currentUserId)
-                    {
-                        status = "PendingSent";
-                    }
-                    else
-                    {
-                        status = "PendingReceived";
-                        reqId = req.Id;
-                    }
-                }
+                status = "PendingSent";
+            }
+            else if (receivedPendingMap.TryGetValue(u.Id, out var pendingId))
+            {
+                status = "PendingReceived";
+                reqId = pendingId;
             }
 
             result.Add(new UserSearchDto
@@ -323,7 +356,6 @@ public class FriendService : IFriendService
                 Id = u.Id,
                 Username = u.Username,
                 Name = u.Name,
-                Email = u.Email,
                 AvatarUrl = u.AvatarUrl,
                 FriendshipStatus = status,
                 RequestId = reqId

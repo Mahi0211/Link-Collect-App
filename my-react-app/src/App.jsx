@@ -1,15 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { LoginPage } from './components/LoginPage';
-import rawData from './sample-data.json';
 import LinkCollectionsApp from './components/Linkcollectionsapp';
 import { SharedCollectionView } from './components/SharedCollectionView';
 import { clearUserSession } from './utils/api';
-
-const data = {
-  ...rawData,
-  email: import.meta.env.VITE_APP_EMAIL,
-  password: import.meta.env.VITE_APP_PASSWORD,
-};
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -164,7 +157,6 @@ export default function App() {
     return (
       <ErrorBoundary>
         <LoginPage
-          data={data}
           onLoginSuccess={handleLoginSuccess}
           theme={theme}
         />
@@ -175,11 +167,6 @@ export default function App() {
   return (
     <ErrorBoundary>
       <LinkCollectionsApp
-        data={{
-          email: data.email,
-          username: data.username,
-          name: data.name,
-        }}
         onLogout={handleLogout}
         theme={theme}
         onThemeChange={handleThemeChange}

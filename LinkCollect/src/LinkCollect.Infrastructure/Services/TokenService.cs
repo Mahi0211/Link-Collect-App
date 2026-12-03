@@ -8,6 +8,36 @@ using LinkCollect.Domain.Entities;
 
 namespace LinkCollect.Infrastructure.Services;
 
+public static class JwtSettingsHelper
+{
+    public const int MinimumSecretBytes = 32;
+
+    public static (string SecretKey, string Issuer, string Audience, int ExpiryHours) ResolveSettings(IConfiguration configuration)
+    {
+        var secret = configuration["Jwt:SecretKey"];
+        if (string.IsNullOrWhiteSpace(secret))
+        {
+            secret = Environment.GetEnvironmentVariable("JWT_SECRET");
+        }
+
+        if (string.IsNullOrWhiteSpace(secret) || Encoding.UTF8.GetByteCount(secret.Trim()) < MinimumSecretBytes)
+        {
+            throw new InvalidOperationException(
+                "Jwt:SecretKey is missing or shorter than 32 bytes. Configure Jwt:SecretKey via User Secrets or environment variables.");
+        }
+
+        var issuer = configuration["Jwt:Issuer"];
+        if (string.IsNullOrWhiteSpace(issuer)) issuer = "LinkCollectApi";
+
+        var audience = configuration["Jwt:Audience"];
+        if (string.IsNullOrWhiteSpace(audience)) audience = "LinkCollectFrontend";
+
+        var expiryHours = int.TryParse(configuration["Jwt:ExpiryHours"], out var hours) && hours > 0 ? hours : 72;
+
+        return (secret.Trim(), issuer, audience, expiryHours);
+    }
+}
+
 public class TokenService : ITokenService
 {
     private readonly IConfiguration _configuration;
@@ -19,10 +49,7 @@ public class TokenService : ITokenService
 
     public string GenerateJwtToken(User user)
     {
-        var secret = _configuration["Jwt:SecretKey"] ?? "LinkCollectSuperSecretKeyForDevelopment2026!@#$%^";
-        var issuer = _configuration["Jwt:Issuer"] ?? "LinkCollectApi";
-        var audience = _configuration["Jwt:Audience"] ?? "LinkCollectFrontend";
-        var expiryHours = int.TryParse(_configuration["Jwt:ExpiryHours"], out var hours) ? hours : 72;
+        var (secret, issuer, audience, expiryHours) = JwtSettingsHelper.ResolveSettings(_configuration);
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);

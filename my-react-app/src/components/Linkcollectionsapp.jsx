@@ -78,9 +78,9 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
       if (saved) return JSON.parse(saved);
     } catch {}
     return {
-      username: data?.username || 'Lionel Mahi',
-      name: data?.name || 'Lionel Mahi',
-      email: data?.email || 'lionelmahi9@gmail.com'
+      username: data?.username || '',
+      name: data?.name || '',
+      email: data?.email || ''
     };
   });
 

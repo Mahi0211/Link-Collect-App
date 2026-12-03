@@ -3,7 +3,7 @@ import { Layers, Mail, Lock, User, ShieldCheck, Eye, EyeOff, ArrowRight, Loader2
 import { themes } from '../utils/themes';
 import { api, clearUserSession } from '../utils/api';
 
-export function LoginPage({ data, onLoginSuccess, theme = 'dark' }) {
+export function LoginPage({ onLoginSuccess, theme = 'dark' }) {
   // Mode: 'create' (Create Account) or 'login' (Sign In)
   const [mode, setMode] = useState('create');
 
@@ -80,21 +80,6 @@ export function LoginPage({ data, onLoginSuccess, theme = 'dark' }) {
       );
       onLoginSuccess();
     } catch (err) {
-      // Offline fallback credential check
-      if (data && email === data.email && password === data.password) {
-        clearUserSession();
-        localStorage.setItem(
-          'linkapp-user',
-          JSON.stringify({
-            email: data.email,
-            username: data.username,
-            isLoggedIn: true,
-            loginTime: new Date().toISOString(),
-          })
-        );
-        onLoginSuccess();
-        return;
-      }
       setError(err.message || 'Invalid email or password.');
     } finally {
       setLoading(false);

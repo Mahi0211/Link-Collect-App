@@ -40,7 +40,8 @@ public static class DependencyInjection
 
         if (string.IsNullOrWhiteSpace(connectionString))
         {
-            connectionString = "Server=localhost;Database=linkcollect_db;User=root;Password=Mahin@99;";
+            throw new InvalidOperationException(
+                "Database connection string is not configured. Set ConnectionStrings:DefaultConnection via User Secrets or DATABASE_URL/ConnectionStrings__DefaultConnection.");
         }
 
         // Safeguard: Ensure a valid application database (defaulting to 'test') is always specified.

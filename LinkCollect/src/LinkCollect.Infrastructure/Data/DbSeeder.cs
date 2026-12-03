@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using LinkCollect.Application.Common.Interfaces;
 using LinkCollect.Application.DTOs.Links;
@@ -11,19 +12,22 @@ public class DbSeeder
 {
     private readonly ApplicationDbContext _context;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly IConfiguration _configuration;
     private readonly ILogger<DbSeeder> _logger;
 
     public DbSeeder(
         ApplicationDbContext context,
         IPasswordHasher passwordHasher,
+        IConfiguration configuration,
         ILogger<DbSeeder> logger)
     {
         _context = context;
         _passwordHasher = passwordHasher;
+        _configuration = configuration;
         _logger = logger;
     }
 
-    public async Task SeedAsync()
+    public async Task SeedAsync(bool isDevelopment = false)
     {
         try
         {
@@ -36,7 +40,14 @@ public class DbSeeder
             // Backfill unguessable ShareSlugs for existing collections
             await EnsureCollectionShareSlugsAsync();
 
-            // Always ensure the clean demo user exists
+            var enableSampleSeed = isDevelopment
+                || (bool.TryParse(_configuration["Seed:EnableSampleData"], out var optInSeed) && optInSeed);
+            if (!enableSampleSeed)
+            {
+                return;
+            }
+
+            // Optional dev-only demo seeding when explicitly configured via Seed:DefaultPassword
             await EnsureDemoUserAsync();
 
             if (await _context.Users.AnyAsync(u => u.Email == "becauseiamkira1986@gmail.com"))
@@ -45,7 +56,7 @@ public class DbSeeder
                 return;
             }
 
-            _logger.LogInformation("Starting database seeding from sample-data.json...");
+            var defaultSeedPassword = _configuration["Seed:DefaultPassword"];
 
             // Find sample-data.json path
             var possiblePaths = new[]
@@ -58,11 +69,18 @@ public class DbSeeder
             };
 
             string? sampleDataPath = possiblePaths.FirstOrDefault(File.Exists);
+            if (sampleDataPath == null && string.IsNullOrWhiteSpace(defaultSeedPassword))
+            {
+                _logger.LogInformation("Skipping initial sample-data seed because neither sample-data.json nor Seed:DefaultPassword is configured.");
+                return;
+            }
+
+            _logger.LogInformation("Starting database seeding from sample-data.json...");
 
             string email = "becauseiamkira1986@gmail.com";
             string username = "becauseiamkira1986";
             string name = "Shinigami's Apple";
-            string password = "Mahin@99";
+            string? password = defaultSeedPassword;
             SeedUserImportDto? seedUser = null;
 
             if (sampleDataPath != null)
@@ -77,6 +95,12 @@ public class DbSeeder
                     if (!string.IsNullOrWhiteSpace(seedUser.Name)) name = seedUser.Name;
                     if (!string.IsNullOrWhiteSpace(seedUser.Password)) password = seedUser.Password;
                 }
+            }
+
+            if (string.IsNullOrWhiteSpace(password))
+            {
+                _logger.LogInformation("Skipping sample user seed because no password was configured.");
+                return;
             }
 
             var user = new User
@@ -182,56 +206,38 @@ public class DbSeeder
     {
         try
         {
-            var targetEmail = "lionelmahi9@gmail.com";
-            var user = await _context.Users
-                .FirstOrDefaultAsync(u => u.Email.ToLower() == targetEmail);
-
-            if (user == null)
+            var targetEmail = _configuration["Seed:DemoEmail"];
+            var demoPassword = _configuration["Seed:DefaultPassword"];
+            if (string.IsNullOrWhiteSpace(targetEmail) || string.IsNullOrWhiteSpace(demoPassword))
             {
-                _logger.LogInformation("Creating user {Email}...", targetEmail);
-                user = new User
+                return;
+            }
+
+            var normalizedEmail = targetEmail.Trim().ToLowerInvariant();
+            var exists = await _context.Users
+                .AnyAsync(u => u.Email.ToLower() == normalizedEmail);
+
+            if (!exists)
+            {
+                _logger.LogInformation("Creating configured dev demo user {Email}...", normalizedEmail);
+                var user = new User
                 {
-                    Email = targetEmail,
+                    Email = normalizedEmail,
                     Username = "Lionel Mahi",
                     Name = "Lionel Mahi",
-                    PasswordHash = _passwordHasher.HashPassword("Mahin@99"),
+                    PasswordHash = _passwordHasher.HashPassword(demoPassword),
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
                 };
 
                 _context.Users.Add(user);
                 await _context.SaveChangesAsync();
-                _logger.LogInformation("User {Email} created successfully as a clean account.", targetEmail);
-            }
-            else
-            {
-                // Ensure demo user's standard credentials/identity are intact
-                if (user.Username != "Lionel Mahi" || user.Name != "Lionel Mahi")
-                {
-                    user.Username = "Lionel Mahi";
-                    user.Name = "Lionel Mahi";
-                    await _context.SaveChangesAsync();
-                }
-
-                // Clean up any previously seeded dummy collections so the account is completely fresh
-                var dummyCols = await _context.Collections
-                    .Where(c => c.UserId == user.Id && (c.Name == "Web Development" || c.Name == "Design & UI Tools" || c.Name == "Tech News & AI"))
-                    .ToListAsync();
-
-                if (dummyCols.Any())
-                {
-                    var dummyColIds = dummyCols.Select(c => c.Id).ToList();
-                    var dummyLinks = await _context.Links.Where(l => l.UserId == user.Id && l.CollectionId.HasValue && dummyColIds.Contains(l.CollectionId.Value)).ToListAsync();
-                    _context.Links.RemoveRange(dummyLinks);
-                    _context.Collections.RemoveRange(dummyCols);
-                    await _context.SaveChangesAsync();
-                    _logger.LogInformation("Cleaned up dummy collections for user {Email}.", targetEmail);
-                }
+                _logger.LogInformation("Configured dev demo user {Email} created cleanly.", normalizedEmail);
             }
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error while ensuring user exists.");
+            _logger.LogError(ex, "Error while ensuring configured dev demo user exists.");
         }
     }
 
