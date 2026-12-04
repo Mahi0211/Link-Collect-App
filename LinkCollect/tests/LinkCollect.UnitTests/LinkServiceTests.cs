@@ -176,4 +176,97 @@ public class LinkServiceTests
             new() { Url = "https://example.com/imported", Title = "Imported", CollectionId = 99 }
         }));
     }
+
+    [Fact]
+    public async Task ImportBatchLinksAsync_CreatesCollectionsAndDeduplicatesTagsInBatch()
+    {
+        using var context = CreateDbContext(nameof(ImportBatchLinksAsync_CreatesCollectionsAndDeduplicatesTagsInBatch));
+        context.Collections.Add(new Collection { Id = 1, UserId = 1, Name = "Existing Deck", ShareSlug = "existing-1" });
+        context.Tags.Add(new Tag { Id = 10, UserId = 1, Name = "frontend" });
+        await context.SaveChangesAsync();
+
+        var service = new LinkService(context, new StubMetadataService());
+
+        var added = await service.ImportBatchLinksAsync(1, new List<CreateLinkDto>
+        {
+            new()
+            {
+                Url = "https://react.dev",
+                Title = "React Docs",
+                CollectionName = "Frontend Guides",
+                CustomTags = new List<string> { "frontend", "Frontend", "react", "React" }
+            },
+            new()
+            {
+                Url = "https://vite.dev",
+                Title = "Vite",
+                CollectionName = "frontend guides",
+                CustomTags = new List<string> { "react", "tooling" }
+            },
+            new()
+            {
+                Url = "https://example.org/in-existing",
+                Title = "Existing Deck Link",
+                CollectionId = 1,
+                CustomTags = new List<string> { "tooling" }
+            },
+            new()
+            {
+                Url = "javascript:alert(1)",
+                Title = "Unsafe Ignored"
+            }
+        });
+
+        Assert.Equal(3, added);
+        Assert.Equal(2, await context.Collections.CountAsync(c => c.UserId == 1));
+        Assert.Equal(3, await context.Tags.CountAsync(t => t.UserId == 1));
+        Assert.Equal(3, await context.Links.CountAsync(l => l.UserId == 1));
+
+        var reactLink = await context.Links.Include(l => l.LinkTags).ThenInclude(lt => lt.Tag).FirstAsync(l => l.Url == "https://react.dev");
+        Assert.Equal(2, reactLink.LinkTags.Count);
+    }
+
+    [Fact]
+    public async Task SeedUserDataAsync_DeduplicatesExistingAndRepeatedUrls()
+    {
+        using var context = CreateDbContext(nameof(SeedUserDataAsync_DeduplicatesExistingAndRepeatedUrls));
+        context.Links.Add(new LinkItem
+        {
+            Id = 1,
+            UserId = 1,
+            Url = "https://already-saved.example.com",
+            Title = "Already Saved",
+            Domain = "already-saved.example.com"
+        });
+        await context.SaveChangesAsync();
+
+        var service = new LinkService(context, new StubMetadataService());
+
+        var added = await service.SeedUserDataAsync(1, new SeedUserImportDto
+        {
+            Collections = new List<ImportCollectionSeedDto>
+            {
+                new()
+                {
+                    CollectionName = "Curated Mix",
+                    Links = new List<string>
+                    {
+                        "https://already-saved.example.com",
+                        "https://new-site-1.example.com",
+                        "https://new-site-1.example.com",
+                        "javascript:bad()"
+                    }
+                },
+                new()
+                {
+                    CollectionName = "curated mix",
+                    Links = new List<string> { "https://new-site-2.example.com" }
+                }
+            }
+        });
+
+        Assert.Equal(2, added);
+        Assert.Equal(1, await context.Collections.CountAsync(c => c.UserId == 1));
+        Assert.Equal(3, await context.Links.CountAsync(l => l.UserId == 1));
+    }
 }

@@ -43,7 +43,7 @@ import { FriendsModal } from './FriendsModal';
 import { SaveToCollectionModal } from './SaveToCollectionModal';
 import { EditProfilePage } from './EditProfilePage';
 import { ChatComingSoonPage } from './ChatComingSoonPage';
-import { CollectionsPlaceholderPage } from './BrowsePlaceholderPages';
+import { CollectionsPage } from './CollectionsPage';
 import { TagsPage } from './TagsPage';
 import { getDomainName, getPageTitle, detectMediaType } from '../utils/linkUtils';
 import { api } from '../utils/api';
@@ -185,9 +185,21 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Search & Filter state
+  // Search & Filter state (debounce filtered query while keeping input responsive)
+  const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTag, setSelectedTag] = useState(null);
+
+  useEffect(() => {
+    if (!searchInput.trim()) {
+      setSearchQuery('');
+      return;
+    }
+    const timer = setTimeout(() => {
+      setSearchQuery(searchInput);
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   // New Filter Popover state
   const [filters, setFilters] = useState(INITIAL_FILTERS);
@@ -909,6 +921,59 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     }
   };
 
+  const handleUpdateCollection = async (collectionId, updateData) => {
+    try {
+      const updatedCol = await api.updateCollection(collectionId, updateData);
+      setCollections((prev) =>
+        prev.map((c) => (c.id === collectionId ? { ...c, ...updatedCol } : c))
+      );
+      if (updatedCol?.collectionName) {
+        setDbLinks((prev) =>
+          (prev || []).map((l) =>
+            l.collectionId === collectionId
+              ? { ...l, collectionName: updatedCol.collectionName }
+              : l
+          )
+        );
+      }
+      showToast(`Updated collection "${updatedCol?.collectionName || updateData.collectionName}"`, 'success');
+      return updatedCol;
+    } catch (err) {
+      showToast(err.message || 'Failed to update collection', 'error');
+      throw err;
+    }
+  };
+
+  const handleDeleteCollection = async (collectionId) => {
+    try {
+      const target = collections.find((c) => c.id === collectionId);
+      await api.deleteCollection(collectionId);
+
+      const remaining = collections.filter((c) => c.id !== collectionId);
+      saveCollections(remaining);
+
+      setDbLinks((prev) =>
+        (prev || []).filter((l) => l.collectionId !== collectionId)
+      );
+
+      if (activeView === 'collection') {
+        const current = collections[activeCollectionId];
+        if (current?.id === collectionId) {
+          setActiveCollectionId(0);
+          setActiveView(remaining.length > 0 ? 'collections' : 'all');
+        } else if (current) {
+          const nextIdx = remaining.findIndex((c) => c.id === current.id);
+          setActiveCollectionId(nextIdx >= 0 ? nextIdx : 0);
+        }
+      }
+
+      showToast(`Deleted collection "${target?.collectionName || target?.name || 'Collection'}"`, 'info');
+    } catch (err) {
+      showToast(err.message || 'Failed to delete collection', 'error');
+      throw err;
+    }
+  };
+
   // Friend navigation handlers
   const handleSelectFriend = async (friend) => {
     setSelectedFriend(friend);
@@ -1387,8 +1452,8 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
       >
         {/* Top Omnibar Header */}
         <Header
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
+          searchQuery={searchInput}
+          onSearchChange={setSearchInput}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
           viewMode={viewMode}
           onChangeViewMode={handleViewModeChange}
@@ -1437,8 +1502,19 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
             theme={theme}
           />
         ) : activeView === 'collections' ? (
-          <CollectionsPlaceholderPage
-            collectionsCount={collections.length}
+          <CollectionsPage
+            collections={collections}
+            links={allLinks}
+            collectionCounts={collectionCounts}
+            onSelectCollection={(colIndex) => {
+              setActiveCollectionId(colIndex);
+              setActiveView('collection');
+            }}
+            onOpenCreateCollection={() => setIsAddCollectionModalOpen(true)}
+            onUpdateCollection={handleUpdateCollection}
+            onDeleteCollection={handleDeleteCollection}
+            onTogglePublic={handleToggleCollectionPublic}
+            onShareCollection={handleShareCollection}
             onBack={() => setActiveView('all')}
             theme={theme}
           />
@@ -2107,8 +2183,10 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
               {activeView !== 'friendCollection' && (
                 <button
                   onClick={() => {
-                    if (searchQuery) setSearchQuery('');
-                    else if (activeFilterCount > 0) handleResetFilters();
+                    if (searchInput || searchQuery) {
+                      setSearchInput('');
+                      setSearchQuery('');
+                    } else if (activeFilterCount > 0) handleResetFilters();
                     else setIsAddModalOpen(true);
                   }}
                   style={{

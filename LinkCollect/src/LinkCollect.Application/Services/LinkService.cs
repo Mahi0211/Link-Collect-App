@@ -27,6 +27,7 @@ public class LinkService : ILinkService
         CancellationToken cancellationToken = default)
     {
         var query = _context.Links
+            .AsNoTracking()
             .Include(l => l.Collection)
             .Include(l => l.LinkTags)
                 .ThenInclude(lt => lt.Tag)
@@ -111,6 +112,7 @@ public class LinkService : ILinkService
     public async Task<LinkDto> GetLinkByIdAsync(int userId, int linkId, CancellationToken cancellationToken = default)
     {
         var item = await _context.Links
+            .AsNoTracking()
             .Include(l => l.Collection)
             .Include(l => l.LinkTags)
                 .ThenInclude(lt => lt.Tag)
@@ -388,42 +390,90 @@ public class LinkService : ILinkService
 
     public async Task<int> SeedUserDataAsync(int userId, SeedUserImportDto seedData, CancellationToken cancellationToken = default)
     {
-        int addedCount = 0;
+        if (seedData?.Collections == null || seedData.Collections.Count == 0)
+        {
+            return 0;
+        }
 
+        var now = DateTime.UtcNow;
+        var existingCollections = await _context.Collections
+            .Where(c => c.UserId == userId)
+            .ToListAsync(cancellationToken);
+
+        var collectionsByName = new Dictionary<string, Collection>(StringComparer.OrdinalIgnoreCase);
+        foreach (var c in existingCollections)
+        {
+            collectionsByName.TryAdd(c.Name.Trim(), c);
+        }
+
+        var missingCollections = new List<Collection>();
         foreach (var colDto in seedData.Collections)
         {
             if (string.IsNullOrWhiteSpace(colDto.CollectionName)) continue;
-            var collection = await GetOrCreateCollectionByNameAsync(userId, colDto.CollectionName, cancellationToken);
+            var colName = colDto.CollectionName.Trim();
+            if (!collectionsByName.ContainsKey(colName))
+            {
+                var createdCol = new Collection
+                {
+                    UserId = userId,
+                    Name = colName,
+                    ShareSlug = Collection.GenerateShareSlug(),
+                    CreatedAt = now,
+                    UpdatedAt = now
+                };
+                collectionsByName[colName] = createdCol;
+                missingCollections.Add(createdCol);
+            }
+        }
+
+        if (missingCollections.Count > 0)
+        {
+            _context.Collections.AddRange(missingCollections);
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        var existingUrls = (await _context.Links
+            .AsNoTracking()
+            .Where(l => l.UserId == userId)
+            .Select(l => l.Url)
+            .ToListAsync(cancellationToken))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var linksToInsert = new List<LinkItem>();
+        foreach (var colDto in seedData.Collections)
+        {
+            if (string.IsNullOrWhiteSpace(colDto.CollectionName)) continue;
+            var collection = collectionsByName[colDto.CollectionName.Trim()];
 
             foreach (var rawUrl in colDto.Links)
             {
                 if (!IsHttpOrHttpsUrl(rawUrl)) continue;
                 var url = rawUrl.Trim();
-
-                var exists = await _context.Links.AnyAsync(l => l.UserId == userId && l.Url == url, cancellationToken);
-                if (exists) continue;
+                if (!existingUrls.Add(url)) continue;
 
                 var domain = ExtractDomain(url);
                 var title = GetFallbackTitle(url, domain);
 
-                var linkItem = new LinkItem
+                linksToInsert.Add(new LinkItem
                 {
                     UserId = userId,
                     CollectionId = collection.Id,
                     Url = url,
                     Title = title,
                     Domain = domain,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                };
-
-                _context.Links.Add(linkItem);
-                addedCount++;
+                    CreatedAt = now,
+                    UpdatedAt = now
+                });
             }
         }
 
-        await _context.SaveChangesAsync(cancellationToken);
-        return addedCount;
+        if (linksToInsert.Count > 0)
+        {
+            _context.Links.AddRange(linksToInsert);
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        return linksToInsert.Count;
     }
 
     public async Task<DuplicateCheckDto> CheckDuplicateAsync(int userId, string rawUrl, CancellationToken cancellationToken = default)
@@ -437,6 +487,7 @@ public class LinkService : ILinkService
         var altSlash = normalized + "/";
 
         var existing = await _context.Links
+            .AsNoTracking()
             .Include(l => l.Collection)
             .Include(l => l.LinkTags).ThenInclude(lt => lt.Tag)
             .FirstOrDefaultAsync(l => l.UserId == userId && (l.Url == normalized || l.Url == altSlash), cancellationToken);
@@ -654,9 +705,83 @@ public class LinkService : ILinkService
             }
         }
 
-        int added = 0;
         var now = DateTime.UtcNow;
 
+        // Batch-preload existing collections and create missing named collections in one round-trip
+        var existingCollections = await _context.Collections
+            .Where(c => c.UserId == userId)
+            .ToListAsync(cancellationToken);
+
+        var collectionsByName = new Dictionary<string, Collection>(StringComparer.OrdinalIgnoreCase);
+        foreach (var existingCol in existingCollections)
+        {
+            collectionsByName.TryAdd(existingCol.Name.Trim(), existingCol);
+        }
+
+        var missingCollections = new List<Collection>();
+        foreach (var item in items)
+        {
+            if (!IsHttpOrHttpsUrl(item.Url)) continue;
+            if ((!item.CollectionId.HasValue || item.CollectionId.Value == 0) && !string.IsNullOrWhiteSpace(item.CollectionName))
+            {
+                var colName = item.CollectionName.Trim();
+                if (!collectionsByName.ContainsKey(colName))
+                {
+                    var newCol = new Collection
+                    {
+                        UserId = userId,
+                        Name = colName,
+                        ShareSlug = Collection.GenerateShareSlug(),
+                        CreatedAt = now,
+                        UpdatedAt = now
+                    };
+                    collectionsByName[colName] = newCol;
+                    missingCollections.Add(newCol);
+                }
+            }
+        }
+
+        if (missingCollections.Count > 0)
+        {
+            _context.Collections.AddRange(missingCollections);
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        // Batch-preload existing tags and create missing tags in one round-trip
+        var existingTags = await _context.Tags
+            .Where(t => t.UserId == userId)
+            .ToListAsync(cancellationToken);
+
+        var tagsByName = new Dictionary<string, Tag>(StringComparer.OrdinalIgnoreCase);
+        foreach (var existingTag in existingTags)
+        {
+            tagsByName.TryAdd(existingTag.Name.Trim(), existingTag);
+        }
+
+        var missingTags = new List<Tag>();
+        foreach (var item in items)
+        {
+            if (!IsHttpOrHttpsUrl(item.Url) || item.CustomTags == null) continue;
+            foreach (var rawTag in item.CustomTags)
+            {
+                if (string.IsNullOrWhiteSpace(rawTag)) continue;
+                var tagName = rawTag.Trim();
+                if (!tagsByName.ContainsKey(tagName))
+                {
+                    var newTag = new Tag { UserId = userId, Name = tagName };
+                    tagsByName[tagName] = newTag;
+                    missingTags.Add(newTag);
+                }
+            }
+        }
+
+        if (missingTags.Count > 0)
+        {
+            _context.Tags.AddRange(missingTags);
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        var linksToInsert = new List<LinkItem>();
         foreach (var item in items)
         {
             if (!IsHttpOrHttpsUrl(item.Url)) continue;
@@ -665,8 +790,7 @@ public class LinkService : ILinkService
             int? colId = item.CollectionId.HasValue && item.CollectionId.Value > 0 ? item.CollectionId.Value : null;
             if (!colId.HasValue && !string.IsNullOrWhiteSpace(item.CollectionName))
             {
-                var col = await GetOrCreateCollectionByNameAsync(userId, item.CollectionName, cancellationToken);
-                colId = col.Id;
+                colId = collectionsByName[item.CollectionName.Trim()].Id;
             }
 
             var domain = ExtractDomain(normalizedUrl);
@@ -697,19 +821,30 @@ public class LinkService : ILinkService
                 UpdatedAt = now
             };
 
-            _context.Links.Add(link);
-            await _context.SaveChangesAsync(cancellationToken);
-
             if (item.CustomTags != null && item.CustomTags.Count > 0)
             {
-                await AttachTagsAsync(userId, link, item.CustomTags, cancellationToken);
+                var attachedTagIds = new HashSet<int>();
+                foreach (var rawTag in item.CustomTags)
+                {
+                    if (string.IsNullOrWhiteSpace(rawTag)) continue;
+                    var tag = tagsByName[rawTag.Trim()];
+                    if (attachedTagIds.Add(tag.Id))
+                    {
+                        link.LinkTags.Add(new LinkTag { LinkItem = link, TagId = tag.Id });
+                    }
+                }
             }
 
-            added++;
+            linksToInsert.Add(link);
         }
 
-        await _context.SaveChangesAsync(cancellationToken);
-        return added;
+        if (linksToInsert.Count > 0)
+        {
+            _context.Links.AddRange(linksToInsert);
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        return linksToInsert.Count;
     }
 
     public async Task<PublicCollectionDto> GetPublicCollectionAsync(string shareSlug, CancellationToken cancellationToken = default)

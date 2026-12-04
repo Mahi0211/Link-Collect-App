@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   User,
   Mail,
@@ -420,40 +420,77 @@ export function EditProfilePage({
     });
   };
 
-  // Helper to match links for a collection by ID or collection name
-  const getLinksForCollection = (col) => {
-    if (!col) return [];
-    return links.filter(
-      (l) =>
-        (col.id && l.collectionId === col.id) ||
-        (col.collectionName && l.collectionName && l.collectionName.toLowerCase() === col.collectionName.toLowerCase()) ||
-        (col.name && l.collectionName && l.collectionName.toLowerCase() === col.name.toLowerCase())
-    );
-  };
+  // Single-pass index of links per collection & memoized highlights (avoids O(C*L log C) work per keystroke)
+  const { topCollection, topCollectionLinks } = useMemo(() => {
+    const byId = new Map();
+    const byName = new Map();
 
-  // Dynamic Highlight calculations: find the top collection by views and link count
-  const sortedCollections = [...collections].sort((a, b) => {
-    const viewsB = getLinksForCollection(b).reduce((sum, l) => sum + (l.watchCount || 0), 0);
-    const viewsA = getLinksForCollection(a).reduce((sum, l) => sum + (l.watchCount || 0), 0);
-    if (viewsB !== viewsA) return viewsB - viewsA;
-    const linksB = b.totalLinks || getLinksForCollection(b).length || 0;
-    const linksA = a.totalLinks || getLinksForCollection(a).length || 0;
-    return linksB - linksA;
-  });
+    for (const item of links) {
+      if (item.collectionId) {
+        if (!byId.has(item.collectionId)) byId.set(item.collectionId, []);
+        byId.get(item.collectionId).push(item);
+      }
+      if (item.collectionName) {
+        const key = item.collectionName.toLowerCase();
+        if (!byName.has(key)) byName.set(key, []);
+        byName.get(key).push(item);
+      }
+    }
 
-  const topCollection = sortedCollections[0] || null;
-  const topCollectionLinks = getLinksForCollection(topCollection);
+    const metricsByCol = new Map();
+    for (const col of collections) {
+      if (!col) continue;
+      let matched = col.id ? byId.get(col.id) : null;
+      if (!matched || matched.length === 0) {
+        const nameKey = (col.collectionName || col.name || '').toLowerCase();
+        matched = nameKey ? (byName.get(nameKey) || []) : [];
+      }
+      let views = 0;
+      for (const l of matched) {
+        views += l.watchCount || 0;
+      }
+      metricsByCol.set(col, {
+        matched,
+        views,
+        linkCount: col.totalLinks || matched.length || 0,
+      });
+    }
+
+    const sorted = [...collections].sort((a, b) => {
+      const mB = metricsByCol.get(b) || { views: 0, linkCount: 0 };
+      const mA = metricsByCol.get(a) || { views: 0, linkCount: 0 };
+      if (mB.views !== mA.views) return mB.views - mA.views;
+      return mB.linkCount - mA.linkCount;
+    });
+
+    const top = sorted[0] || null;
+    const topLinks = top ? (metricsByCol.get(top)?.matched || []) : [];
+    return {
+      topCollection: top,
+      topCollectionLinks: topLinks,
+    };
+  }, [collections, links]);
+
   const topCollectionLinksCount = topCollectionLinks.length || topCollection?.totalLinks || 0;
-  const topCollectionViews = topCollectionLinks.reduce((sum, l) => sum + (l.watchCount || 0), 0);
+  const topCollectionViews = useMemo(
+    () => topCollectionLinks.reduce((sum, l) => sum + (l.watchCount || 0), 0),
+    [topCollectionLinks]
+  );
 
-  // Link with highest watch/visit count from DB (or first link if watches are 0)
-  const mostViewedLink =
-    links.length > 0
-      ? [...links].sort((a, b) => (b.watchCount || 0) - (a.watchCount || 0))[0]
-      : null;
+  // Link with highest watch/visit count from DB in O(L)
+  const mostViewedLink = useMemo(() => {
+    if (links.length === 0) return null;
+    let best = links[0];
+    for (let i = 1; i < links.length; i++) {
+      if ((links[i].watchCount || 0) > (best.watchCount || 0)) {
+        best = links[i];
+      }
+    }
+    return best;
+  }, [links]);
 
   // Starred / Favorited link from DB
-  const recentlyFavorited = links.find((l) => l.isFavorite) || null;
+  const recentlyFavorited = useMemo(() => links.find((l) => l.isFavorite) || null, [links]);
 
   // Connected socials count from user DB record
   const connectedSocialsCount = Object.keys(socialLinks).filter((k) => Boolean(socialLinks[k])).length;

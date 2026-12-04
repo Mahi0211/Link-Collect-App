@@ -161,14 +161,18 @@ public class SocialService : ISocialService
             existingRating.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync(cancellationToken);
 
-            var user = await _context.Users.FindAsync(new object[] { currentUserId }, cancellationToken);
+            var username = await _context.Users
+                .AsNoTracking()
+                .Where(u => u.Id == currentUserId)
+                .Select(u => u.Username)
+                .FirstOrDefaultAsync(cancellationToken);
 
             return new CollectionRatingDto
             {
                 Id = existingRating.Id,
                 CollectionId = collectionId,
                 UserId = currentUserId,
-                Username = user?.Username ?? "",
+                Username = username ?? "",
                 Score = existingRating.Score,
                 Review = existingRating.Review,
                 CreatedAt = existingRating.CreatedAt
@@ -188,14 +192,18 @@ public class SocialService : ISocialService
         _context.CollectionRatings.Add(newRating);
         await _context.SaveChangesAsync(cancellationToken);
 
-        var currentUser = await _context.Users.FindAsync(new object[] { currentUserId }, cancellationToken);
+        var currentUsername = await _context.Users
+            .AsNoTracking()
+            .Where(u => u.Id == currentUserId)
+            .Select(u => u.Username)
+            .FirstOrDefaultAsync(cancellationToken);
 
         return new CollectionRatingDto
         {
             Id = newRating.Id,
             CollectionId = collectionId,
             UserId = currentUserId,
-            Username = currentUser?.Username ?? "",
+            Username = currentUsername ?? "",
             Score = newRating.Score,
             Review = newRating.Review,
             CreatedAt = newRating.CreatedAt
@@ -205,6 +213,7 @@ public class SocialService : ISocialService
     public async Task<List<CollectionRatingDto>> GetCollectionRatingsAsync(int currentUserId, int collectionId, CancellationToken cancellationToken = default)
     {
         var collection = await _context.Collections
+            .AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == collectionId && c.IsPublic, cancellationToken);
 
         if (collection == null)
@@ -217,29 +226,30 @@ public class SocialService : ISocialService
             throw new NotFoundException("Collection not found or is private.");
         }
 
-        var ratings = await _context.CollectionRatings
-            .Include(r => r.User)
+        return await _context.CollectionRatings
+            .AsNoTracking()
             .Where(r => r.CollectionId == collectionId)
             .OrderByDescending(r => r.CreatedAt)
+            .Select(r => new CollectionRatingDto
+            {
+                Id = r.Id,
+                CollectionId = r.CollectionId,
+                UserId = r.UserId,
+                Username = r.User != null ? r.User.Username : "",
+                Score = r.Score,
+                Review = r.Review,
+                CreatedAt = r.CreatedAt
+            })
             .ToListAsync(cancellationToken);
-
-        return ratings.Select(r => new CollectionRatingDto
-        {
-            Id = r.Id,
-            CollectionId = r.CollectionId,
-            UserId = r.UserId,
-            Username = r.User?.Username ?? "",
-            Score = r.Score,
-            Review = r.Review,
-            CreatedAt = r.CreatedAt
-        }).ToList();
     }
 
     public async Task<List<SharedLinkDto>> GetFriendsFeedAsync(int currentUserId, int limit = 30, CancellationToken cancellationToken = default)
     {
         // 1. Get friend IDs
         var friendships = await _context.Friendships
+            .AsNoTracking()
             .Where(f => f.User1Id == currentUserId || f.User2Id == currentUserId)
+            .Select(f => new { f.User1Id, f.User2Id })
             .ToListAsync(cancellationToken);
 
         var friendIds = friendships
@@ -254,6 +264,7 @@ public class SocialService : ISocialService
 
         // 2. Query public links from these friends
         var links = await _context.Links
+            .AsNoTracking()
             .Include(l => l.LinkTags)
                 .ThenInclude(lt => lt.Tag)
             .Where(l => friendIds.Contains(l.UserId) && l.IsPublic && !l.IsArchived)

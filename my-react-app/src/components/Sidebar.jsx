@@ -554,36 +554,61 @@ export const Sidebar = ({
                   >
                     Your Collections
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => handleItemSelect(onOpenAddCollection)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      cursor: 'pointer',
-                      padding: '3px 5px',
-                      color: colors.textTertiary,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '3px',
-                      borderRadius: '5px',
-                      fontSize: '11px',
-                      fontWeight: '600',
-                      transition: 'all 0.15s ease',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.color = colors.accent;
-                      e.currentTarget.style.backgroundColor = colors.accentLight;
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.color = colors.textTertiary;
-                      e.currentTarget.style.backgroundColor = 'transparent';
-                    }}
-                    title="Add New Collection"
-                  >
-                    <Plus size={13} />
-                    <span>New</span>
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    {onOpenAllCollections && (
+                      <button
+                        type="button"
+                        data-testid="sidebar-manage-collections-btn"
+                        onClick={() => handleItemSelect(onOpenAllCollections)}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          cursor: 'pointer',
+                          padding: '3px 6px',
+                          color: activeView === 'collections' ? colors.accent : colors.textTertiary,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          borderRadius: '5px',
+                          fontSize: '11px',
+                          fontWeight: '600',
+                          transition: 'all 0.15s ease',
+                        }}
+                        title="Manage All Collections"
+                      >
+                        Manage
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleItemSelect(onOpenAddCollection)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        padding: '3px 5px',
+                        color: colors.textTertiary,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '3px',
+                        borderRadius: '5px',
+                        fontSize: '11px',
+                        fontWeight: '600',
+                        transition: 'all 0.15s ease',
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.color = colors.accent;
+                        e.currentTarget.style.backgroundColor = colors.accentLight;
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.color = colors.textTertiary;
+                        e.currentTarget.style.backgroundColor = 'transparent';
+                      }}
+                      title="Add New Collection"
+                    >
+                      <Plus size={13} />
+                      <span>New</span>
+                    </button>
+                  </div>
                 </div>
 
                 {isLoading && collections.length === 0 ? (
