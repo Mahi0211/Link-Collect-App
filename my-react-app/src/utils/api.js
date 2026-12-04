@@ -53,7 +53,7 @@ class ApiClient {
     try {
       const response = await fetch(`${API_BASE}${endpoint}`, config);
 
-      if (response.status === 401 && endpoint !== '/auth/login') {
+      if (response.status === 401 && endpoint !== '/auth/login' && endpoint !== '/auth/account') {
         // Token expired or invalid - clear entire user session
         clearUserSession();
         window.dispatchEvent(new Event('linkapp-unauthorized'));
@@ -151,6 +151,13 @@ class ApiClient {
 
   async checkUsername(username) {
     return await this.request(`/auth/check-username?username=${encodeURIComponent(username)}`);
+  }
+
+  async deleteAccount(password, confirmText = 'DELETE') {
+    return await this.request('/auth/account', {
+      method: 'DELETE',
+      body: JSON.stringify({ password, confirmText }),
+    });
   }
 
   // Collections Endpoints

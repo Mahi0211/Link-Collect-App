@@ -5,12 +5,12 @@ using LinkCollect.Application.DTOs.Auth;
 
 namespace LinkCollect.IntegrationTests;
 
-public class AuthApiTests : IClassFixture<WebApplicationFactory<Program>>
+public class AuthApiTests : IClassFixture<LinkCollectWebApplicationFactory>
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly LinkCollectWebApplicationFactory _factory;
     private readonly HttpClient _client;
 
-    public AuthApiTests(WebApplicationFactory<Program> factory)
+    public AuthApiTests(LinkCollectWebApplicationFactory factory)
     {
         _factory = factory;
         _client = factory.CreateClient();

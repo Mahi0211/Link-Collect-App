@@ -149,6 +149,146 @@ public class AuthServiceTests
         // Act & Assert
         await Assert.ThrowsAsync<UnauthorizedException>(() => authService.LoginAsync(request));
     }
+
+    [Fact]
+    public async Task RegisterAsync_PasswordWithoutDigitOrSymbol_ThrowsBadRequestException()
+    {
+        using var context = CreateDbContext(nameof(RegisterAsync_PasswordWithoutDigitOrSymbol_ThrowsBadRequestException));
+        var authService = new AuthService(context, new FakePasswordHasher(), new FakeTokenService());
+
+        var request = new RegisterRequestDto
+        {
+            Email = "weakpass@example.com",
+            Name = "Weak Pass",
+            Password = "OnlyLettersPassword"
+        };
+
+        await Assert.ThrowsAsync<BadRequestException>(() => authService.RegisterAsync(request));
+    }
+
+    [Fact]
+    public async Task DeleteAccountAsync_ValidPassword_RemovesUserAndOwnedDataOnly()
+    {
+        using var context = CreateDbContext(nameof(DeleteAccountAsync_ValidPassword_RemovesUserAndOwnedDataOnly));
+        var hasher = new FakePasswordHasher();
+        var authService = new AuthService(context, hasher, new FakeTokenService());
+
+        var targetUser = new User
+        {
+            Id = 10,
+            Email = "victim@example.com",
+            Username = "victim",
+            Name = "Victim User",
+            PasswordHash = hasher.HashPassword("StrongPass1!")
+        };
+        var otherUser = new User
+        {
+            Id = 20,
+            Email = "keepme@example.com",
+            Username = "keepme",
+            Name = "Keep User",
+            PasswordHash = hasher.HashPassword("OtherPass1!")
+        };
+        context.Users.AddRange(targetUser, otherUser);
+
+        var targetCol = new Collection { Id = 100, UserId = 10, Name = "Target Col", IsPublic = true, ShareSlug = "target-slug" };
+        var otherCol = new Collection { Id = 200, UserId = 20, Name = "Other Col", IsPublic = true, ShareSlug = "other-slug" };
+        context.Collections.AddRange(targetCol, otherCol);
+
+        var targetTag = new Tag { Id = 1, UserId = 10, Name = "targettag" };
+        var otherTag = new Tag { Id = 2, UserId = 20, Name = "othertag" };
+        context.Tags.AddRange(targetTag, otherTag);
+
+        var targetLink = new LinkItem { Id = 1000, UserId = 10, CollectionId = 100, Url = "https://example.com/a", Title = "A", Domain = "example.com" };
+        var otherLink = new LinkItem { Id = 2000, UserId = 20, CollectionId = 200, Url = "https://example.com/b", Title = "B", Domain = "example.com" };
+        context.Links.AddRange(targetLink, otherLink);
+
+        context.LinkTags.AddRange(
+            new LinkTag { LinkItemId = 1000, TagId = 1 },
+            new LinkTag { LinkItemId = 2000, TagId = 2 }
+        );
+        context.Friendships.Add(new Friendship { Id = 1, User1Id = 10, User2Id = 20 });
+        context.FriendRequests.Add(new FriendRequest { Id = 1, SenderId = 10, ReceiverId = 20, Status = "Accepted" });
+        context.CollectionRatings.AddRange(
+            new CollectionRating { Id = 1, CollectionId = 100, UserId = 20, Score = 5 },
+            new CollectionRating { Id = 2, CollectionId = 200, UserId = 10, Score = 4 }
+        );
+        await context.SaveChangesAsync();
+
+        await authService.DeleteAccountAsync(10, new DeleteAccountRequestDto
+        {
+            Password = "StrongPass1!",
+            ConfirmText = "DELETE"
+        });
+
+        Assert.Null(await context.Users.FindAsync(10));
+        Assert.NotNull(await context.Users.FindAsync(20));
+        Assert.Empty(await context.Collections.Where(c => c.UserId == 10).ToListAsync());
+        Assert.Empty(await context.Links.Where(l => l.UserId == 10).ToListAsync());
+        Assert.Empty(await context.Tags.Where(t => t.UserId == 10).ToListAsync());
+        Assert.Empty(await context.LinkTags.Where(lt => lt.LinkItemId == 1000).ToListAsync());
+        Assert.Empty(await context.Friendships.ToListAsync());
+        Assert.Empty(await context.FriendRequests.ToListAsync());
+        Assert.Empty(await context.CollectionRatings.ToListAsync());
+
+        Assert.Single(await context.Collections.Where(c => c.UserId == 20).ToListAsync());
+        Assert.Single(await context.Links.Where(l => l.UserId == 20).ToListAsync());
+        Assert.Single(await context.LinkTags.Where(lt => lt.LinkItemId == 2000).ToListAsync());
+    }
+
+    [Fact]
+    public async Task DeleteAccountAsync_WrongPassword_ThrowsBadRequestAndKeepsUser()
+    {
+        using var context = CreateDbContext(nameof(DeleteAccountAsync_WrongPassword_ThrowsBadRequestAndKeepsUser));
+        var hasher = new FakePasswordHasher();
+        var authService = new AuthService(context, hasher, new FakeTokenService());
+
+        context.Users.Add(new User
+        {
+            Id = 5,
+            Email = "user@example.com",
+            Username = "user5",
+            Name = "User 5",
+            PasswordHash = hasher.HashPassword("CorrectPass1!")
+        });
+        await context.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            authService.DeleteAccountAsync(5, new DeleteAccountRequestDto
+            {
+                Password = "WrongPassword!",
+                ConfirmText = "DELETE"
+            }));
+
+        Assert.NotNull(await context.Users.FindAsync(5));
+    }
+
+    [Fact]
+    public async Task DeleteAccountAsync_InvalidConfirmText_ThrowsBadRequest()
+    {
+        using var context = CreateDbContext(nameof(DeleteAccountAsync_InvalidConfirmText_ThrowsBadRequest));
+        var hasher = new FakePasswordHasher();
+        var authService = new AuthService(context, hasher, new FakeTokenService());
+
+        context.Users.Add(new User
+        {
+            Id = 6,
+            Email = "user6@example.com",
+            Username = "user6",
+            Name = "User 6",
+            PasswordHash = hasher.HashPassword("CorrectPass1!")
+        });
+        await context.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            authService.DeleteAccountAsync(6, new DeleteAccountRequestDto
+            {
+                Password = "CorrectPass1!",
+                ConfirmText = "NOPE"
+            }));
+
+        Assert.NotNull(await context.Users.FindAsync(6));
+    }
 }
 
 public class CollectionServiceTests

@@ -74,3 +74,12 @@ public class UpdateUserProfileDto
 
     public string? SocialLinksJson { get; set; }
 }
+
+public class DeleteAccountRequestDto
+{
+    [Required(ErrorMessage = "Current password is required to delete your account.")]
+    public string Password { get; set; } = string.Empty;
+
+    [MaxLength(32)]
+    public string? ConfirmText { get; set; }
+}

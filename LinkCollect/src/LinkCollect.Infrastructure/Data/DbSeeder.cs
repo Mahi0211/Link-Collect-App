@@ -27,21 +27,22 @@ public class DbSeeder
         _logger = logger;
     }
 
+    private const string InitialBaselineMigrationId = "20261204063252_InitialCreate";
+    private const string EfCoreProductVersion = "9.0.2";
+
     public async Task SeedAsync(bool isDevelopment = false)
     {
+        await ApplyMigrationsAsync();
+
         try
         {
-            // Ensure database schema is created
-            await _context.Database.EnsureCreatedAsync();
-
-            // Ensure any newly added User/Collection/Link columns exist in an existing database
-            await EnsureSchemaUpdatedAsync();
-
             // Backfill unguessable ShareSlugs for existing collections
             await EnsureCollectionShareSlugsAsync();
 
-            var enableSampleSeed = isDevelopment
-                || (bool.TryParse(_configuration["Seed:EnableSampleData"], out var optInSeed) && optInSeed);
+            var sampleSeedSetting = _configuration["Seed:EnableSampleData"];
+            var enableSampleSeed = !string.IsNullOrWhiteSpace(sampleSeedSetting)
+                ? bool.TryParse(sampleSeedSetting, out var explicitOptIn) && explicitOptIn
+                : isDevelopment;
             if (!enableSampleSeed)
             {
                 return;
@@ -241,25 +242,98 @@ public class DbSeeder
         }
     }
 
-    private async Task EnsureSchemaUpdatedAsync()
+    private async Task ApplyMigrationsAsync()
     {
-        var userColumns = new (string Name, string Type)[]
+        if (!_context.Database.IsRelational())
         {
-            ("RoleTitle", "VARCHAR(150) NULL"),
-            ("Location", "VARCHAR(150) NULL"),
-            ("Bio", "VARCHAR(500) NULL"),
-            ("AvatarUrl", "LONGTEXT NULL"),
-            ("CoverUrl", "LONGTEXT NULL"),
-            ("SocialLinksJson", "LONGTEXT NULL")
-        };
-
-        foreach (var (col, type) in userColumns)
-        {
-            await EnsureColumnAsync("Users", "users", col, type);
+            await _context.Database.EnsureCreatedAsync();
+            return;
         }
 
-        await EnsureColumnAsync("Links", "links", "ThumbnailUrl", "LONGTEXT NULL");
-        await EnsureColumnAsync("Collections", "collections", "ShareSlug", "VARCHAR(64) NULL");
+        var providerName = _context.Database.ProviderName ?? string.Empty;
+        if (providerName.Contains("MySql", StringComparison.OrdinalIgnoreCase))
+        {
+            await AdoptLegacyEnsureCreatedSchemaIfNeededAsync();
+        }
+
+        await _context.Database.MigrateAsync();
+    }
+
+    private async Task AdoptLegacyEnsureCreatedSchemaIfNeededAsync()
+    {
+        var conn = _context.Database.GetDbConnection();
+        var shouldClose = conn.State != System.Data.ConnectionState.Open;
+        if (shouldClose)
+        {
+            await conn.OpenAsync();
+        }
+
+        try
+        {
+            static async Task<bool> TableExistsAsync(System.Data.Common.DbConnection connection, string tableLower)
+            {
+                await using var cmd = connection.CreateCommand();
+                cmd.CommandText = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = @tableName";
+                var param = cmd.CreateParameter();
+                param.ParameterName = "@tableName";
+                param.Value = tableLower;
+                cmd.Parameters.Add(param);
+                var result = await cmd.ExecuteScalarAsync();
+                return Convert.ToInt64(result) > 0;
+            }
+
+            var historyExists = await TableExistsAsync(conn, "__efmigrationshistory");
+            if (historyExists)
+            {
+                return;
+            }
+
+            var usersExists = await TableExistsAsync(conn, "users");
+            if (!usersExists)
+            {
+                return;
+            }
+
+            _logger.LogInformation("Detected pre-migration schema created without EF history; adopting baseline migration {MigrationId}.", InitialBaselineMigrationId);
+
+            await using (var createCmd = conn.CreateCommand())
+            {
+                createCmd.CommandText = """
+                    CREATE TABLE IF NOT EXISTS `__EFMigrationsHistory` (
+                        `MigrationId` varchar(150) CHARACTER SET utf8mb4 NOT NULL,
+                        `ProductVersion` varchar(32) CHARACTER SET utf8mb4 NOT NULL,
+                        PRIMARY KEY (`MigrationId`)
+                    ) CHARACTER SET=utf8mb4;
+                    """;
+                await createCmd.ExecuteNonQueryAsync();
+            }
+
+            await using (var insertCmd = conn.CreateCommand())
+            {
+                insertCmd.CommandText = """
+                    INSERT IGNORE INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
+                    VALUES (@migrationId, @productVersion);
+                    """;
+                var pId = insertCmd.CreateParameter();
+                pId.ParameterName = "@migrationId";
+                pId.Value = InitialBaselineMigrationId;
+                insertCmd.Parameters.Add(pId);
+
+                var pVer = insertCmd.CreateParameter();
+                pVer.ParameterName = "@productVersion";
+                pVer.Value = EfCoreProductVersion;
+                insertCmd.Parameters.Add(pVer);
+
+                await insertCmd.ExecuteNonQueryAsync();
+            }
+        }
+        finally
+        {
+            if (shouldClose)
+            {
+                await conn.CloseAsync();
+            }
+        }
     }
 
     private async Task EnsureCollectionShareSlugsAsync()
@@ -280,71 +354,10 @@ public class DbSeeder
                 await _context.SaveChangesAsync();
                 _logger.LogInformation("Backfilled ShareSlug for {Count} collections.", collectionsMissingSlug.Count);
             }
-
-            var indexSqlStatements = new[]
-            {
-                "CREATE UNIQUE INDEX `IX_Collections_ShareSlug` ON `Collections` (`ShareSlug`);",
-                "CREATE UNIQUE INDEX `IX_Collections_ShareSlug` ON `collections` (`ShareSlug`);"
-            };
-
-            foreach (var indexSql in indexSqlStatements)
-            {
-                try
-                {
-#pragma warning disable EF1002
-                    await _context.Database.ExecuteSqlRawAsync(indexSql);
-#pragma warning restore EF1002
-                    break;
-                }
-                catch
-                {
-                    // Index already exists or alternate table casing
-                }
-            }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error while ensuring collection share slugs.");
-        }
-    }
-
-    private async Task EnsureColumnAsync(string tablePascal, string tableLower, string col, string type)
-    {
-        // Try adding column if not exists
-        try
-        {
-            await _context.Database.ExecuteSqlRawAsync($"ALTER TABLE `{tablePascal}` ADD COLUMN `{col}` {type};");
-        }
-        catch
-        {
-            try
-            {
-                await _context.Database.ExecuteSqlRawAsync($"ALTER TABLE `{tableLower}` ADD COLUMN `{col}` {type};");
-            }
-            catch
-            {
-                // Column already exists or schema not modified
-            }
-        }
-
-        // Ensure columns that hold large data (images, JSON) are widened to LONGTEXT
-        if (type.StartsWith("LONGTEXT", StringComparison.OrdinalIgnoreCase))
-        {
-            try
-            {
-                await _context.Database.ExecuteSqlRawAsync($"ALTER TABLE `{tablePascal}` MODIFY COLUMN `{col}` LONGTEXT NULL;");
-            }
-            catch
-            {
-                try
-                {
-                    await _context.Database.ExecuteSqlRawAsync($"ALTER TABLE `{tableLower}` MODIFY COLUMN `{col}` LONGTEXT NULL;");
-                }
-                catch
-                {
-                    // Column modification not needed or unsupported
-                }
-            }
         }
     }
 }

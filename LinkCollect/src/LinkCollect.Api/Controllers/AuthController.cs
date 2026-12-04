@@ -61,4 +61,14 @@ public class AuthController : BaseApiController
         var isAvailable = await _authService.CheckUsernameAvailabilityAsync(username, userId, cancellationToken);
         return Ok(new { available = isAvailable, username });
     }
+
+    [HttpDelete("account")]
+    [Authorize]
+    [EnableRateLimiting("StrictAuthLimit")]
+    public async Task<IActionResult> DeleteAccount([FromBody] DeleteAccountRequestDto request, CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        await _authService.DeleteAccountAsync(userId, request, cancellationToken);
+        return NoContent();
+    }
 }

@@ -63,7 +63,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         modelBuilder.Entity<LinkItem>(entity =>
         {
             entity.HasKey(l => l.Id);
-            entity.Property(l => l.Url).IsRequired();
+            entity.Property(l => l.Url).IsRequired().HasColumnType("longtext");
             entity.Property(l => l.Title).HasMaxLength(500);
             entity.Property(l => l.Domain).HasMaxLength(255);
             entity.Property(l => l.ThumbnailUrl).HasColumnType("longtext");
@@ -76,6 +76,11 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             entity.HasIndex(l => new { l.UserId, l.IsArchived });
             entity.HasIndex(l => new { l.UserId, l.IsPublic });
             entity.HasIndex(l => new { l.CollectionId, l.IsPublic });
+            entity.HasIndex(l => new { l.UserId, l.IsArchived, l.CreatedAt });
+            entity.HasIndex(l => new { l.UserId, l.CollectionId, l.IsArchived });
+            entity.HasIndex(l => new { l.CollectionId, l.IsPublic, l.IsArchived });
+            entity.HasIndex(l => new { l.UserId, l.Domain });
+            entity.HasIndex(l => new { l.UserId, l.Url }).HasPrefixLength(0, 255);
 
             entity.HasOne(l => l.User)
                 .WithMany(u => u.Links)

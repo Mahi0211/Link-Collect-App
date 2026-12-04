@@ -33,6 +33,7 @@ import {
   Search,
   Award,
   TrendingUp,
+  AlertTriangle,
   X as CloseIcon,
 } from 'lucide-react';
 import { themes } from '../utils/themes';
@@ -75,6 +76,7 @@ export function EditProfilePage({
   links = [],
   onUpdateUser,
   onBack,
+  onDeleteAccount,
   onOpenCollection,
   theme = 'dark',
 }) {
@@ -124,6 +126,13 @@ export function EditProfilePage({
   const [isSearchingUsers, setIsSearchingUsers] = useState(false);
   const [inviteSentIds, setInviteSentIds] = useState(new Set());
   const [isInviteCopied, setIsInviteCopied] = useState(false);
+
+  // Account deletion state
+  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   // Load real friends on mount from DB
   useEffect(() => {
@@ -238,6 +247,39 @@ export function EditProfilePage({
     setCoverUrl(user?.coverUrl || '');
     setSocialLinks(parseSocialLinks(user?.socialLinksJson));
     showFeedback('Changes discarded.', 'info');
+  };
+
+  const handleOpenDeleteAccountModal = () => {
+    setDeletePassword('');
+    setDeleteConfirmText('');
+    setDeleteError('');
+    setShowDeleteAccountModal(true);
+  };
+
+  const handleConfirmDeleteAccount = async (e) => {
+    if (e) e.preventDefault();
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
+      setDeleteError('Please type DELETE to confirm permanent account removal.');
+      return;
+    }
+    if (!deletePassword) {
+      setDeleteError('Please enter your current password.');
+      return;
+    }
+
+    setIsDeletingAccount(true);
+    setDeleteError('');
+    try {
+      await api.deleteAccount(deletePassword, 'DELETE');
+      setShowDeleteAccountModal(false);
+      if (onDeleteAccount) {
+        onDeleteAccount();
+      }
+    } catch (err) {
+      setDeleteError(err?.message || 'Failed to delete account. Please verify your password.');
+    } finally {
+      setIsDeletingAccount(false);
+    }
   };
 
   // Save changes
@@ -1492,6 +1534,77 @@ export function EditProfilePage({
               </div>
             </div>
           </div>
+
+          {/* CARD 3: Account Management & Deletion */}
+          <div
+            style={{
+              backgroundColor: isDark ? colors.cardBg : '#ffffff',
+              border: isDark ? '1px solid rgba(239, 68, 68, 0.35)' : '1px solid #fecaca',
+              borderRadius: '16px',
+              padding: '22px 24px',
+              boxShadow: isDark ? '0 4px 20px rgba(0, 0, 0, 0.3)' : colors.shadowSm,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '14px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', minWidth: '220px', flex: '1 1 260px' }}>
+                <div
+                  style={{
+                    width: '34px',
+                    height: '34px',
+                    borderRadius: '9px',
+                    backgroundColor: 'rgba(239, 68, 68, 0.14)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#ef4444',
+                    flexShrink: 0,
+                    marginTop: '2px',
+                  }}
+                >
+                  <AlertTriangle size={17} />
+                </div>
+                <div>
+                  <h3 style={{ margin: '0 0 4px 0', fontSize: '15px', fontWeight: '600', color: colors.text }}>
+                    Danger Zone — Delete Account
+                  </h3>
+                  <p style={{ margin: 0, fontSize: '12px', color: colors.textSecondary, lineHeight: '1.5' }}>
+                    Permanently erase your account, saved links, collections, tags, ratings, and friend connections. This action cannot be undone.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleOpenDeleteAccountModal}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '7px',
+                  padding: '9px 15px',
+                  borderRadius: '9px',
+                  border: '1px solid rgba(239, 68, 68, 0.45)',
+                  backgroundColor: isDark ? 'rgba(239, 68, 68, 0.14)' : '#fef2f2',
+                  color: '#ef4444',
+                  fontSize: '12.5px',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <Trash2 size={14} />
+                <span>Delete Account</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* RIGHT COLUMN: Curation & Activity Highlights (40%) */}
@@ -2545,6 +2658,210 @@ export function EditProfilePage({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* MODAL: Confirm Permanent Account Deletion */}
+      {showDeleteAccountModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 120,
+            backgroundColor: 'rgba(0, 0, 0, 0.78)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <form
+            onSubmit={handleConfirmDeleteAccount}
+            style={{
+              backgroundColor: isDark ? colors.cardBg : '#ffffff',
+              border: isDark ? '1px solid rgba(239, 68, 68, 0.4)' : '1px solid #fecaca',
+              borderRadius: '16px',
+              padding: '24px',
+              width: '100%',
+              maxWidth: '430px',
+              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.65)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '16px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div
+                  style={{
+                    width: '34px',
+                    height: '34px',
+                    borderRadius: '8px',
+                    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#ef4444',
+                  }}
+                >
+                  <AlertTriangle size={18} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: colors.text }}>
+                    Delete Your Account?
+                  </h3>
+                  <p style={{ margin: 0, fontSize: '11.5px', color: colors.textSecondary }}>
+                    Permanent removal — all workspace data will be erased.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isDeletingAccount}
+                onClick={() => setShowDeleteAccountModal(false)}
+                style={{ background: 'none', border: 'none', color: colors.textTertiary, cursor: 'pointer', padding: '4px' }}
+                aria-label="Close delete account modal"
+              >
+                <CloseIcon size={18} />
+              </button>
+            </div>
+
+            <div
+              style={{
+                padding: '12px 14px',
+                borderRadius: '10px',
+                backgroundColor: isDark ? 'rgba(239, 68, 68, 0.1)' : '#fef2f2',
+                border: isDark ? '1px solid rgba(239, 68, 68, 0.25)' : '1px solid #fecaca',
+                fontSize: '12px',
+                color: isDark ? '#fca5a5' : '#991b1b',
+                lineHeight: '1.5',
+              }}
+            >
+              This immediately removes <strong>@{username || 'your account'}</strong> along with{' '}
+              <strong>{collections.length}</strong> collection(s) and <strong>{links.length}</strong> saved link(s).
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '11.5px', fontWeight: '600', color: colors.textSecondary, marginBottom: '6px' }}>
+                Type <strong>DELETE</strong> to confirm
+              </label>
+              <input
+                type="text"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder="DELETE"
+                autoComplete="off"
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: isDark ? colors.bgTertiary : '#f8fafc',
+                  color: colors.text,
+                  fontSize: '13px',
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '11.5px', fontWeight: '600', color: colors.textSecondary, marginBottom: '6px' }}>
+                Current Password
+              </label>
+              <input
+                type="password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                placeholder="Enter your password"
+                autoComplete="current-password"
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: isDark ? colors.bgTertiary : '#f8fafc',
+                  color: colors.text,
+                  fontSize: '13px',
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
+
+            {deleteError && (
+              <div
+                role="alert"
+                style={{
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  backgroundColor: 'rgba(239, 68, 68, 0.14)',
+                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                  color: '#ef4444',
+                  fontSize: '12px',
+                  fontWeight: '500',
+                }}
+              >
+                {deleteError}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '10px', marginTop: '4px' }}>
+              <button
+                type="button"
+                disabled={isDeletingAccount}
+                onClick={() => setShowDeleteAccountModal(false)}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: '8px',
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: 'transparent',
+                  color: colors.text,
+                  fontSize: '12.5px',
+                  fontWeight: '500',
+                  cursor: 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  isDeletingAccount ||
+                  deleteConfirmText.trim().toUpperCase() !== 'DELETE' ||
+                  !deletePassword
+                }
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '8px 16px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: '#ef4444',
+                  color: '#ffffff',
+                  fontSize: '12.5px',
+                  fontWeight: '600',
+                  cursor:
+                    isDeletingAccount ||
+                    deleteConfirmText.trim().toUpperCase() !== 'DELETE' ||
+                    !deletePassword
+                      ? 'not-allowed'
+                      : 'pointer',
+                  opacity:
+                    isDeletingAccount ||
+                    deleteConfirmText.trim().toUpperCase() !== 'DELETE' ||
+                    !deletePassword
+                      ? 0.55
+                      : 1,
+                }}
+              >
+                {isDeletingAccount ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                <span>{isDeletingAccount ? 'Deleting...' : 'Permanently Delete Account'}</span>
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

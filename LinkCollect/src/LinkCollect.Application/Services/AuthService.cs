@@ -275,4 +275,88 @@ public class AuthService : IAuthService
             .AnyAsync(u => (!currentUserId.HasValue || u.Id != currentUserId.Value) && u.Username.ToLower() == lower, cancellationToken);
         return !exists;
     }
+
+    public async Task DeleteAccountAsync(int userId, DeleteAccountRequestDto request, CancellationToken cancellationToken = default)
+    {
+        if (request == null || string.IsNullOrWhiteSpace(request.Password))
+        {
+            throw new BadRequestException("Current password is required to delete your account.");
+        }
+
+        if (request.ConfirmText != null &&
+            !string.Equals(request.ConfirmText.Trim(), "DELETE", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BadRequestException("Confirmation phrase must match 'DELETE'.");
+        }
+
+        var user = await _context.Users
+            .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+        if (user == null)
+        {
+            throw new NotFoundException("User not found.");
+        }
+
+        if (!_passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
+        {
+            throw new BadRequestException("Current password is incorrect.");
+        }
+
+        var userLinks = await _context.Links
+            .Where(l => l.UserId == userId)
+            .ToListAsync(cancellationToken);
+        var userLinkIds = userLinks.Select(l => l.Id).ToList();
+
+        var userCollections = await _context.Collections
+            .Where(c => c.UserId == userId)
+            .ToListAsync(cancellationToken);
+        var userCollectionIds = userCollections.Select(c => c.Id).ToList();
+
+        var userTags = await _context.Tags
+            .Where(t => t.UserId == userId)
+            .ToListAsync(cancellationToken);
+        var userTagIds = userTags.Select(t => t.Id).ToList();
+
+        if (userLinkIds.Count > 0 || userTagIds.Count > 0)
+        {
+            var linkTags = await _context.LinkTags
+                .Where(lt => userLinkIds.Contains(lt.LinkItemId) || userTagIds.Contains(lt.TagId))
+                .ToListAsync(cancellationToken);
+            if (linkTags.Count > 0)
+            {
+                _context.LinkTags.RemoveRange(linkTags);
+            }
+        }
+
+        var ratings = await _context.CollectionRatings
+            .Where(r => r.UserId == userId || userCollectionIds.Contains(r.CollectionId))
+            .ToListAsync(cancellationToken);
+        if (ratings.Count > 0)
+        {
+            _context.CollectionRatings.RemoveRange(ratings);
+        }
+
+        var friendRequests = await _context.FriendRequests
+            .Where(fr => fr.SenderId == userId || fr.ReceiverId == userId)
+            .ToListAsync(cancellationToken);
+        if (friendRequests.Count > 0)
+        {
+            _context.FriendRequests.RemoveRange(friendRequests);
+        }
+
+        var friendships = await _context.Friendships
+            .Where(f => f.User1Id == userId || f.User2Id == userId)
+            .ToListAsync(cancellationToken);
+        if (friendships.Count > 0)
+        {
+            _context.Friendships.RemoveRange(friendships);
+        }
+
+        if (userLinks.Count > 0) _context.Links.RemoveRange(userLinks);
+        if (userTags.Count > 0) _context.Tags.RemoveRange(userTags);
+        if (userCollections.Count > 0) _context.Collections.RemoveRange(userCollections);
+
+        _context.Users.Remove(user);
+        await _context.SaveChangesAsync(cancellationToken);
+    }
 }

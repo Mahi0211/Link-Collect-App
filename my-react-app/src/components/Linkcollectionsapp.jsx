@@ -1418,6 +1418,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
               showToast('Profile updated successfully!', 'success');
             }}
             onBack={() => setActiveView('all')}
+            onDeleteAccount={onLogout}
             onOpenCollection={(col) => {
               const idx = collections.findIndex((c) => c.id === col.id);
               if (idx !== -1) {
