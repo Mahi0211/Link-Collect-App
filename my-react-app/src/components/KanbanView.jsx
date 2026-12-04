@@ -12,6 +12,7 @@ export const KanbanView = ({
   onToggleFavorite,
   onToggleReadLater,
   onToggleWatched,
+  onBackfillThumbnail,
   onRate,
   onInspect,
   onCopySuccess
@@ -19,48 +20,58 @@ export const KanbanView = ({
   const colors = themes[theme] || themes.dark;
   const isDark = theme === 'dark';
 
+  const isArchivedItem = (item) => (typeof item === 'string' ? archive.includes(item) : Boolean(item.isArchived));
+  const isFavoriteItem = (item) => {
+    const url = typeof item === 'string' ? item : item.url || item.link;
+    return typeof item === 'string' ? favorites.includes(url) : Boolean(item.isFavorite);
+  };
+  const isReadLaterItem = (item) => {
+    const url = typeof item === 'string' ? item : item.url || item.link;
+    return typeof item === 'string' ? readLater.includes(url) : Boolean(item.isReadLater);
+  };
+
   const columns = [
     {
       id: 'inbox',
       title: 'Inbox / All',
       icon: BookOpen,
       color: colors.accent,
-      items: links.filter(l => !archive.includes(typeof l === 'string' ? l : l.url || l.link))
+      items: links.filter((l) => !isArchivedItem(l))
     },
     {
       id: 'topRated',
       title: 'Top Rated (4-5★)',
       icon: Star,
       color: colors.rating,
-      items: links.filter(l => (l.rating || 0) >= 4)
+      items: links.filter((l) => !isArchivedItem(l) && (l.rating || 0) >= 4)
     },
     {
       id: 'rewatch',
       title: 'Rewatch Worthy 🔥',
       icon: Flame,
       color: colors.rewatch,
-      items: links.filter(l => l.rewatchWorthy)
+      items: links.filter((l) => !isArchivedItem(l) && l.rewatchWorthy)
     },
     {
       id: 'watched',
       title: 'Watched ✓',
       icon: CheckCircle,
       color: colors.watched,
-      items: links.filter(l => l.watched)
+      items: links.filter((l) => !isArchivedItem(l) && l.watched)
     },
     {
       id: 'favorites',
       title: 'Favorites',
       icon: Heart,
       color: colors.favorite,
-      items: links.filter(l => favorites.includes(typeof l === 'string' ? l : l.url || l.link))
+      items: links.filter((l) => !isArchivedItem(l) && isFavoriteItem(l))
     },
     {
       id: 'readLater',
       title: 'Read Later',
       icon: Clock,
       color: colors.readLater,
-      items: links.filter(l => readLater.includes(typeof l === 'string' ? l : l.url || l.link))
+      items: links.filter((l) => !isArchivedItem(l) && isReadLaterItem(l))
     }
   ];
 
@@ -138,19 +149,21 @@ export const KanbanView = ({
               ) : (
                 col.items.map((item, idx) => {
                   const url = typeof item === 'string' ? item : item.url || item.link;
-                  const isFav = favorites.includes(url);
-                  const isRead = readLater.includes(url);
+                  const isFav = isFavoriteItem(item);
+                  const isRead = isReadLaterItem(item);
                   return (
                     <LinkCard
                       key={item.id || idx}
                       id={item.id}
                       link={url}
                       thumbnailUrl={item.thumbnailUrl}
+                      onBackfillThumbnail={onBackfillThumbnail}
                       customTitle={item.title}
                       customTags={item.customTags}
                       notes={item.notes}
                       theme={theme}
                       viewMode="grid"
+                      isPublic={Boolean(item.isPublic)}
                       isFavorite={isFav}
                       isReadLater={isRead}
                       rating={item.rating || 0}

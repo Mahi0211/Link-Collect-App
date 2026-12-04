@@ -29,8 +29,6 @@ export const CommandPalette = ({
   onToggleTheme,
   theme = 'dark'
 }) => {
-  if (!isOpen) return null;
-
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef(null);
@@ -38,10 +36,12 @@ export const CommandPalette = ({
   const isDark = theme === 'dark';
 
   useEffect(() => {
-    if (inputRef.current) {
+    if (isOpen && inputRef.current) {
       inputRef.current.focus();
     }
   }, [isOpen]);
+
+  if (!isOpen) return null;
 
   // Build items list
   const systemActions = [

@@ -92,7 +92,7 @@ export function parseCsvBookmarks(csvContent) {
     let insideQuotes = false;
     let entry = '';
     for (let char of lines[i]) {
-      if (char === '"' || char === "'") {
+      if (char === '"') {
         insideQuotes = !insideQuotes;
       } else if (char === ',' && !insideQuotes) {
         row.push(entry.trim());

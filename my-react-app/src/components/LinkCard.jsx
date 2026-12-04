@@ -167,6 +167,7 @@ export const LinkCard = ({
     title,
     domain,
     thumbnailUrl: resolvedThumbnail,
+    isPublic,
     isFavorite,
     isReadLater,
     rating,

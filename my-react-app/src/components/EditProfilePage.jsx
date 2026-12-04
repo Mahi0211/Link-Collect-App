@@ -268,8 +268,9 @@ export function EditProfilePage({
       const updated = await api.updateProfile(payload);
       if (onUpdateUser) {
         onUpdateUser(updated);
+      } else {
+        showFeedback('Profile & settings saved successfully!');
       }
-      showFeedback('Profile & settings saved successfully!');
     } catch (err) {
       showFeedback(err.message || 'Failed to update profile.', 'error');
     } finally {

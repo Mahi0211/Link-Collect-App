@@ -550,7 +550,10 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     return map;
   }, [allLinks]);
 
-  // Derived counts for sidebar and quick filters
+  // Derived counts for sidebar and quick filters (single source of truth from allLinks)
+  const favoriteCount = useMemo(() => allLinks.filter((item) => item.isFavorite && !item.isArchived).length, [allLinks]);
+  const readLaterCount = useMemo(() => allLinks.filter((item) => item.isReadLater && !item.isArchived).length, [allLinks]);
+  const archiveCount = useMemo(() => allLinks.filter((item) => item.isArchived).length, [allLinks]);
   const topRatedCount = useMemo(() => allLinks.filter((item) => item.rating >= 4 && !item.isArchived).length, [allLinks]);
   const rewatchCount = useMemo(() => allLinks.filter((item) => item.rewatchWorthy && !item.isArchived).length, [allLinks]);
   const watchedCount = useMemo(() => allLinks.filter((item) => item.watched && !item.isArchived).length, [allLinks]);
@@ -1212,7 +1215,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     if (activeView === 'favorites') {
       return {
         title: 'Favorites',
-        subtitle: `${favorites.length} starred bookmarks for quick access`,
+        subtitle: `${favoriteCount} starred bookmarks for quick access`,
       };
     }
     if (activeView === 'topRated') {
@@ -1236,13 +1239,13 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     if (activeView === 'readLater') {
       return {
         title: 'Read Later',
-        subtitle: `${readLater.length} saved articles and resources to review`,
+        subtitle: `${readLaterCount} saved articles and resources to review`,
       };
     }
     if (activeView === 'archive') {
       return {
         title: 'Archive',
-        subtitle: `${archive.length} archived bookmarks`,
+        subtitle: `${archiveCount} archived bookmarks`,
       };
     }
     if (activeView === 'chat') {
@@ -1288,7 +1291,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
       };
     }
     return { title: 'Bookmarks', subtitle: '' };
-  }, [activeView, activeCollectionId, collections, collectionCounts, searchQuery, selectedTag, displayedLinks.length, allLinks.length, favorites.length, readLater.length, archive.length, isLoadingApi, selectedFriend, activeFriendCol, friendLinks.length]);
+  }, [activeView, activeCollectionId, collections, collectionCounts, searchQuery, selectedTag, displayedLinks.length, allLinks.length, favoriteCount, readLaterCount, archiveCount, topRatedCount, rewatchCount, watchedCount, allTags.length, isLoadingApi, selectedFriend, activeFriendCol, friendLinks.length]);
 
   return (
     <div
@@ -1320,9 +1323,9 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
           setSelectedTag(null);
           setFilters(INITIAL_FILTERS);
         }}
-        favoriteCount={favorites.length}
-        readLaterCount={readLater.length}
-        archiveCount={archive.length}
+        favoriteCount={favoriteCount}
+        readLaterCount={readLaterCount}
+        archiveCount={archiveCount}
         topRatedCount={topRatedCount}
         rewatchCount={rewatchCount}
         watchedCount={watchedCount}
@@ -2147,6 +2150,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
               onToggleFavorite={handleToggleFavorite}
               onToggleReadLater={handleToggleReadLater}
               onToggleWatched={handleToggleWatched}
+              onBackfillThumbnail={handleBackfillThumbnail}
               onRate={handleRate}
               onInspect={(item) => setDrawerItem(item)}
               onCopySuccess={() => showToast('Link copied to clipboard!')}
@@ -2487,6 +2491,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         onClose={() => setIsImportExportOpen(false)}
         currentLinks={allLinks}
         collections={collections}
+        theme={theme}
         onNotify={showToast}
         onImportComplete={async () => {
           try {

@@ -138,7 +138,28 @@ const drainThumbnailQueue = () => {
   }
 };
 
+export const extractYouTubeVideoId = (url = '') => {
+  try {
+    const urlObj = new URL(url);
+    const domain = urlObj.hostname.toLowerCase();
+    if (domain.includes('youtu.be')) {
+      const id = urlObj.pathname.split('/').filter(Boolean)[0];
+      return id || null;
+    }
+    if (domain.includes('youtube.com') || domain.includes('youtube-nocookie.com')) {
+      const vParam = urlObj.searchParams.get('v');
+      if (vParam) return vParam;
+      const match = urlObj.pathname.match(/^\/(?:shorts|embed|live|v)\/([a-zA-Z0-9_-]{6,})/);
+      if (match) return match[1];
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
 export const isYouTubeUrl = (url = '') => {
+  if (extractYouTubeVideoId(url)) return true;
   try {
     const domain = new URL(url).hostname.toLowerCase();
     return domain.includes('youtube.com') || domain.includes('youtu.be');
@@ -176,19 +197,11 @@ export const getLinkPreviewData = (url, savedThumbnailUrl = null) => {
     const urlObj = new URL(url);
     const domain = urlObj.hostname.toLowerCase();
 
-    // 1. YouTube video thumbnail
-    let youtubeThumbnail = null;
-    if (domain.includes('youtube.com') || domain.includes('youtu.be')) {
-      let videoId = null;
-      if (domain.includes('youtu.be')) {
-        videoId = urlObj.pathname.slice(1);
-      } else {
-        videoId = urlObj.searchParams.get('v');
-      }
-      if (videoId) {
-        youtubeThumbnail = `https://img.youtube.com/vi/${videoId}/mqdefault.jpg`;
-      }
-    }
+    // 1. YouTube video thumbnail (supports /watch?v=, youtu.be/, /shorts/, /embed/, /live/)
+    const youtubeVideoId = extractYouTubeVideoId(url);
+    const youtubeThumbnail = youtubeVideoId
+      ? `https://img.youtube.com/vi/${youtubeVideoId}/mqdefault.jpg`
+      : null;
 
     // 2. High-speed Live Webpage Screenshot Thumbnail (WordPress mshots API)
     const cleanUrl = urlObj.origin + urlObj.pathname;

@@ -30,6 +30,7 @@ export function BulkActionBar({
   const [showMoveMenu, setShowMoveMenu] = useState(false);
   const [showTagPrompt, setShowTagPrompt] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [confirmDeleteCount, setConfirmDeleteCount] = useState(null);
   const [tagInput, setTagInput] = useState('');
   const barRef = useRef(null);
 
@@ -37,6 +38,7 @@ export function BulkActionBar({
   const safeAllIds = Array.isArray(allIds) ? allIds : [];
   const safeLinks = Array.isArray(links) ? links : [];
   const safeCollections = Array.isArray(collections) ? collections : [];
+  const confirmDelete = confirmDeleteCount !== null && confirmDeleteCount === safeSelectedIds.length;
 
   // Global hotkeys (M = Move, T = Tag, Del = Delete, Esc = Cancel)
   useEffect(() => {
@@ -50,17 +52,25 @@ export function BulkActionBar({
         setShowMoveMenu(prev => !prev);
         setShowTagPrompt(false);
         setShowExportMenu(false);
+        setConfirmDeleteCount(null);
       } else if (e.key === 't' || e.key === 'T') {
         e.preventDefault();
         setShowTagPrompt(prev => !prev);
         setShowMoveMenu(false);
         setShowExportMenu(false);
+        setConfirmDeleteCount(null);
       } else if (e.key === 'Delete') {
         e.preventDefault();
-        onExecuteAction({ action: 'delete' });
+        if (confirmDelete) {
+          setConfirmDeleteCount(null);
+          onExecuteAction({ action: 'delete' });
+        } else {
+          setConfirmDeleteCount(safeSelectedIds.length);
+        }
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        if (showMoveMenu) setShowMoveMenu(false);
+        if (confirmDelete) setConfirmDeleteCount(null);
+        else if (showMoveMenu) setShowMoveMenu(false);
         else if (showTagPrompt) setShowTagPrompt(false);
         else if (showExportMenu) setShowExportMenu(false);
         else onClearSelection();
@@ -69,7 +79,7 @@ export function BulkActionBar({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [safeSelectedIds.length, showMoveMenu, showTagPrompt, showExportMenu, onClearSelection, onExecuteAction]);
+  }, [safeSelectedIds.length, showMoveMenu, showTagPrompt, showExportMenu, confirmDelete, onClearSelection, onExecuteAction]);
 
   // Close menus when clicking outside
   useEffect(() => {
@@ -80,6 +90,7 @@ export function BulkActionBar({
         setShowMoveMenu(false);
         setShowTagPrompt(false);
         setShowExportMenu(false);
+        setConfirmDeleteCount(null);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -135,10 +146,10 @@ export function BulkActionBar({
     >
       {/* Outer Liquid Glassmorphism Capsule */}
       <div
-        className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl text-slate-200"
+        className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl text-slate-200"
         style={{
           pointerEvents: 'auto',
-          maxWidth: 'calc(100vw - 32px)',
+          maxWidth: 'calc(100vw - 24px)',
           background: 'linear-gradient(180deg, rgba(16, 20, 32, 0.96) 0%, rgba(10, 13, 22, 0.98) 100%)',
           backdropFilter: 'blur(20px)',
           WebkitBackdropFilter: 'blur(20px)',
@@ -212,7 +223,7 @@ export function BulkActionBar({
         </div>
 
         {/* Vertical Divider */}
-        <div className="w-[1px] h-5 bg-white/[0.1] mx-0.5" />
+        <div className="hidden sm:block w-[1px] h-5 bg-white/[0.1] mx-0.5" />
 
         {/* 2. Move to Collection Button */}
         <div className="relative">
@@ -233,7 +244,7 @@ export function BulkActionBar({
           >
             <Folder size={13} className="text-indigo-400" />
             <span>Move</span>
-            <kbd className="text-[9.5px] font-mono text-slate-400 bg-white/[0.06] border border-white/[0.08] px-1 py-0.2 rounded leading-tight">
+            <kbd className="hidden sm:inline text-[9.5px] font-mono text-slate-400 bg-white/[0.06] border border-white/[0.08] px-1 py-0.2 rounded leading-tight">
               M
             </kbd>
             <ChevronDown size={11} className="text-slate-400 ml-0.5" />
@@ -296,7 +307,7 @@ export function BulkActionBar({
           >
             <Tag size={13} className="text-teal-400" />
             <span>Tag</span>
-            <kbd className="text-[9.5px] font-mono text-slate-400 bg-white/[0.06] border border-white/[0.08] px-1 py-0.2 rounded leading-tight">
+            <kbd className="hidden sm:inline text-[9.5px] font-mono text-slate-400 bg-white/[0.06] border border-white/[0.08] px-1 py-0.2 rounded leading-tight">
               T
             </kbd>
           </button>
@@ -481,30 +492,55 @@ export function BulkActionBar({
         </div>
 
         {/* Vertical Divider */}
-        <div className="w-[1px] h-5 bg-white/[0.1] mx-0.5" />
+        <div className="hidden sm:block w-[1px] h-5 bg-white/[0.1] mx-0.5" />
 
-        {/* 8. Delete Button (Crimson Glass Pill) */}
-        <button
-          type="button"
-          onClick={() => onExecuteAction({ action: 'delete' })}
-          disabled={isLoading}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-red-500/35 hover:border-red-500/55 text-xs font-semibold text-red-400 hover:text-red-300 transition-all cursor-pointer"
-          style={{
-            background: 'rgba(239, 68, 68, 0.12)',
-            boxShadow: '0 0 14px rgba(239, 68, 68, 0.16), inset 0 1px 0 0 rgba(255, 255, 255, 0.08)',
-          }}
-          title="Delete Selected (Del)"
-        >
-          {isLoading ? (
-            <Loader2 size={13} className="animate-spin" />
-          ) : (
-            <Trash2 size={13} className="text-red-400" />
-          )}
-          <span>Delete</span>
-          <kbd className="text-[9.5px] font-mono text-red-300/80 bg-red-950/60 border border-red-500/25 px-1 py-0.2 rounded leading-tight">
-            Del
-          </kbd>
-        </button>
+        {/* 8. Delete Button (Crimson Glass Pill with Confirmation) */}
+        {confirmDelete ? (
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmDeleteCount(null);
+                onExecuteAction({ action: 'delete' });
+              }}
+              disabled={isLoading}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-red-500 bg-red-600 hover:bg-red-500 text-xs font-semibold text-white transition-all cursor-pointer"
+            >
+              {isLoading ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+              <span>Confirm ({safeSelectedIds.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteCount(null)}
+              className="px-2 py-1.5 rounded-xl border border-white/[0.12] text-xs text-slate-300 hover:text-white hover:bg-white/[0.08] cursor-pointer"
+              title="Cancel delete"
+            >
+              Keep
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmDeleteCount(safeSelectedIds.length)}
+            disabled={isLoading}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-red-500/35 hover:border-red-500/55 text-xs font-semibold text-red-400 hover:text-red-300 transition-all cursor-pointer"
+            style={{
+              background: 'rgba(239, 68, 68, 0.12)',
+              boxShadow: '0 0 14px rgba(239, 68, 68, 0.16), inset 0 1px 0 0 rgba(255, 255, 255, 0.08)',
+            }}
+            title="Delete Selected (Del)"
+          >
+            {isLoading ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <Trash2 size={13} className="text-red-400" />
+            )}
+            <span>Delete</span>
+            <kbd className="hidden sm:inline text-[9.5px] font-mono text-red-300/80 bg-red-950/60 border border-red-500/25 px-1 py-0.2 rounded leading-tight">
+              Del
+            </kbd>
+          </button>
+        )}
       </div>
     </div>
   );

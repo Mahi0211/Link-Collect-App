@@ -17,6 +17,7 @@ import {
   CheckCircle,
   Eye,
   Flame,
+  Globe,
   Lock,
   Unlock,
   Plus,
@@ -44,39 +45,38 @@ export const LinkDetailDrawer = ({
   onShowToast,
   onShowQr
 }) => {
-  if (!isOpen || !item) return null;
-
   const colors = themes[theme] || themes.dark;
   const isDark = theme === 'dark';
 
-  const [title, setTitle] = useState(item.title || '');
-  const [url, setUrl] = useState(item.url || '');
-  const [collectionName, setCollectionName] = useState(item.collectionName || '');
-  const [notes, setNotes] = useState(item.notes || '');
-  const [tags, setTags] = useState(item.customTags || []);
+  const [title, setTitle] = useState(item?.title || '');
+  const [url, setUrl] = useState(item?.url || '');
+  const [collectionName, setCollectionName] = useState(item?.collectionName || '');
+  const [notes, setNotes] = useState(item?.notes || '');
+  const [tags, setTags] = useState(item?.customTags || []);
   const [tagInput, setTagInput] = useState('');
-  const [isFavorite, setIsFavorite] = useState(item.isFavorite || false);
-  const [isReadLater, setIsReadLater] = useState(item.isReadLater || false);
-  const [isPublic, setIsPublic] = useState(item.isPublic || false);
+  const [isFavorite, setIsFavorite] = useState(item?.isFavorite || false);
+  const [isReadLater, setIsReadLater] = useState(item?.isReadLater || false);
+  const [isPublic, setIsPublic] = useState(item?.isPublic || false);
   const [copied, setCopied] = useState(false);
 
   // New Rating, Watched & Review States
-  const [rating, setRating] = useState(item.rating || 0);
-  const [review, setReview] = useState(item.review || '');
-  const [watched, setWatched] = useState(item.watched || false);
-  const [watchCount, setWatchCount] = useState(item.watchCount || (item.watched ? 1 : 0));
-  const [rewatchWorthy, setRewatchWorthy] = useState(item.rewatchWorthy || false);
+  const [rating, setRating] = useState(item?.rating || 0);
+  const [review, setReview] = useState(item?.review || '');
+  const [watched, setWatched] = useState(item?.watched || false);
+  const [watchCount, setWatchCount] = useState(item?.watchCount || (item?.watched ? 1 : 0));
+  const [rewatchWorthy, setRewatchWorthy] = useState(item?.rewatchWorthy || false);
 
-  // Health check & Markdown preview states
+  // Health check, Markdown preview, and delete confirmation states
   const [healthStatus, setHealthStatus] = useState(null);
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
   const [isMarkdownPreview, setIsMarkdownPreview] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const checkHealth = async () => {
     if (!url) return;
     setIsCheckingHealth(true);
     try {
-      const res = await api.checkLinkStatus(url, item.id || 0);
+      const res = await api.checkLinkStatus(url, item?.id || 0);
       setHealthStatus(res);
       if (onShowToast) onShowToast(res.isAlive ? `Link is Active (${res.statusCode})` : `Link returned ${res.statusText}`);
     } catch {
@@ -105,7 +105,7 @@ export const LinkDetailDrawer = ({
   };
 
   useEffect(() => {
-    if (item) {
+    if (item && isOpen) {
       setTitle(item.title || '');
       setUrl(item.url || '');
       setCollectionName(item.collectionName || '');
@@ -119,8 +119,10 @@ export const LinkDetailDrawer = ({
       setWatched(item.watched || false);
       setWatchCount(item.watchCount || (item.watched ? 1 : 0));
       setRewatchWorthy(item.rewatchWorthy || false);
+      setHealthStatus(null);
+      setConfirmDelete(false);
     }
-  }, [item]);
+  }, [item, isOpen]);
 
   const safeHref = toSafeHttpUrl(url);
   const domain = getDomainName(url);
@@ -133,6 +135,8 @@ export const LinkDetailDrawer = ({
     setBannerImgSrc(preview.thumbnailUrl);
     setBannerImgError(false);
   }, [preview.thumbnailUrl]);
+
+  if (!isOpen || !item) return null;
 
   const handleCopy = () => {
     navigator.clipboard.writeText(url);
@@ -478,13 +482,14 @@ export const LinkDetailDrawer = ({
             <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: colors.textSecondary, marginBottom: '6px' }}>
               Target URL
             </label>
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
               <input
                 type="text"
                 value={url}
                 readOnly
                 style={{
-                  flex: 1,
+                  flex: '1 1 200px',
+                  minWidth: '160px',
                   padding: '9px 12px',
                   borderRadius: '8px',
                   backgroundColor: isDark ? '#141418' : '#f1f5f9',
@@ -508,6 +513,7 @@ export const LinkDetailDrawer = ({
                   alignItems: 'center',
                   gap: '4px',
                   fontSize: '12px',
+                  flexShrink: 0,
                 }}
                 title="Copy URL"
               >
@@ -528,6 +534,7 @@ export const LinkDetailDrawer = ({
                     alignItems: 'center',
                     gap: '4px',
                     fontSize: '12px',
+                    flexShrink: 0,
                   }}
                   title="Scan Mobile QR Code"
                 >
@@ -549,6 +556,7 @@ export const LinkDetailDrawer = ({
                   alignItems: 'center',
                   gap: '4px',
                   fontSize: '12px',
+                  flexShrink: 0,
                 }}
                 title="Test if link is active or broken (404)"
               >
@@ -584,6 +592,7 @@ export const LinkDetailDrawer = ({
                   fontWeight: '600',
                   boxShadow: '0 2px 8px rgba(102, 97, 241, 0.35)',
                   transition: 'all 0.15s ease',
+                  flexShrink: 0,
                 }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.transform = 'translateY(-1px)';
@@ -1017,25 +1026,66 @@ export const LinkDetailDrawer = ({
             backgroundColor: isDark ? '#141418' : '#f8fafc',
           }}
         >
-          <button
-            onClick={handleDelete}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '8px 12px',
-              borderRadius: '8px',
-              border: `1px solid ${colors.dangerLight}`,
-              backgroundColor: 'transparent',
-              color: colors.danger,
-              cursor: 'pointer',
-              fontSize: '12px',
-              fontWeight: '500',
-            }}
-          >
-            <Trash2 size={14} />
-            <span>Remove</span>
-          </button>
+          {confirmDelete ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <button
+                type="button"
+                onClick={handleDelete}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: colors.danger,
+                  color: '#ffffff',
+                  cursor: 'pointer',
+                  fontSize: '12px',
+                  fontWeight: '600',
+                }}
+              >
+                <Trash2 size={14} />
+                <span>Confirm Remove</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: '8px',
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: 'transparent',
+                  color: colors.textSecondary,
+                  cursor: 'pointer',
+                  fontSize: '12px',
+                }}
+              >
+                Keep
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '8px 12px',
+                borderRadius: '8px',
+                border: `1px solid ${colors.dangerLight}`,
+                backgroundColor: 'transparent',
+                color: colors.danger,
+                cursor: 'pointer',
+                fontSize: '12px',
+                fontWeight: '500',
+              }}
+            >
+              <Trash2 size={14} />
+              <span>Remove</span>
+            </button>
+          )}
 
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
