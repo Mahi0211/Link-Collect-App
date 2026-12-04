@@ -103,7 +103,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
       try {
         const [apiCols, apiLinks, apiReqs] = await Promise.all([
           api.getCollections().catch(() => null),
-          api.getLinks({ view: 'all' }).catch(() => null),
+          api.getLinks({ view: 'everything' }).catch(() => null),
           api.getPendingFriendRequests().catch(() => null),
         ]);
 
@@ -417,8 +417,25 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         setDbLinks((prev) => (prev || []).filter((l) => !currentSelectedIds.includes(l.id)));
       } else if (action === 'archive') {
         setDbLinks((prev) => (prev || []).map((l) => currentSelectedIds.includes(l.id) ? { ...l, isArchived: true } : l));
+      } else if (action === 'unarchive') {
+        setDbLinks((prev) => (prev || []).map((l) => currentSelectedIds.includes(l.id) ? { ...l, isArchived: false } : l));
       } else if (action === 'favorite') {
         setDbLinks((prev) => (prev || []).map((l) => currentSelectedIds.includes(l.id) ? { ...l, isFavorite: true } : l));
+      } else if (action === 'unfavorite') {
+        setDbLinks((prev) => (prev || []).map((l) => currentSelectedIds.includes(l.id) ? { ...l, isFavorite: false } : l));
+      } else if (action === 'readLater') {
+        setDbLinks((prev) => (prev || []).map((l) => currentSelectedIds.includes(l.id) ? { ...l, isReadLater: true } : l));
+      } else if (action === 'unreadLater') {
+        setDbLinks((prev) => (prev || []).map((l) => currentSelectedIds.includes(l.id) ? { ...l, isReadLater: false } : l));
+      } else if (action === 'removeTag' && tag) {
+        const tagLower = tag.trim().toLowerCase();
+        setDbLinks((prev) =>
+          (prev || []).map((l) =>
+            currentSelectedIds.includes(l.id)
+              ? { ...l, customTags: (l.customTags || []).filter((t) => String(t).toLowerCase() !== tagLower) }
+              : l
+          )
+        );
       }
 
       const res = await api.executeBulkAction({
@@ -429,13 +446,13 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
       });
 
       // Reload fresh links from DB
-      const freshLinks = await api.getLinks({ view: 'all' });
+      const freshLinks = await api.getLinks({ view: 'everything' });
       if (freshLinks && Array.isArray(freshLinks)) {
         setDbLinks(freshLinks);
       }
 
       // Refresh collections to update public link counts if visibility or collection changed
-      if (['makePublic', 'makePrivate', 'move', 'delete'].includes(action)) {
+      if (['makePublic', 'makePrivate', 'move', 'delete', 'archive', 'unarchive'].includes(action)) {
         const refreshedCols = await api.getCollections().catch(() => null);
         if (refreshedCols && Array.isArray(refreshedCols)) {
           setCollections(refreshedCols);
@@ -453,7 +470,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     } catch (err) {
       showToast(err.message || 'Bulk operation failed.', 'error');
       // Revert / resync state on error
-      const rollbackLinks = await api.getLinks({ view: 'all' }).catch(() => null);
+      const rollbackLinks = await api.getLinks({ view: 'everything' }).catch(() => null);
       if (rollbackLinks && Array.isArray(rollbackLinks)) {
         setDbLinks(rollbackLinks);
       }
@@ -563,6 +580,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
   }, [allLinks]);
 
   // Derived counts for sidebar and quick filters (single source of truth from allLinks)
+  const activeBookmarkCount = useMemo(() => allLinks.filter((item) => !item.isArchived).length, [allLinks]);
   const favoriteCount = useMemo(() => allLinks.filter((item) => item.isFavorite && !item.isArchived).length, [allLinks]);
   const readLaterCount = useMemo(() => allLinks.filter((item) => item.isReadLater && !item.isArchived).length, [allLinks]);
   const archiveCount = useMemo(() => allLinks.filter((item) => item.isArchived).length, [allLinks]);
@@ -809,6 +827,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         }
       } catch (err) {
         console.warn('API update link notice:', err.message);
+        throw err;
       }
     }
 
@@ -970,6 +989,74 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
       showToast(`Deleted collection "${target?.collectionName || target?.name || 'Collection'}"`, 'info');
     } catch (err) {
       showToast(err.message || 'Failed to delete collection', 'error');
+      throw err;
+    }
+  };
+
+  const handleRenameOrMergeTag = async (sourceTag, targetTag) => {
+    try {
+      const res = await api.renameOrMergeTag(sourceTag, targetTag);
+      const sourceLower = sourceTag.trim().toLowerCase();
+      const resolvedTarget = res?.targetTag || targetTag.trim();
+      const targetLower = resolvedTarget.toLowerCase();
+
+      setDbLinks((prev) =>
+        (prev || []).map((l) => {
+          const tags = Array.isArray(l.customTags) ? l.customTags : [];
+          if (!tags.some((t) => String(t).toLowerCase() === sourceLower)) return l;
+          const nextTags = [];
+          const seen = new Set();
+          for (const raw of tags) {
+            const cleaned = String(raw).toLowerCase() === sourceLower ? resolvedTarget : raw;
+            const key = cleaned.toLowerCase();
+            if (!seen.has(key)) {
+              seen.add(key);
+              nextTags.push(cleaned);
+            }
+          }
+          return { ...l, customTags: nextTags };
+        })
+      );
+
+      if (selectedTag && selectedTag.toLowerCase() === sourceLower) {
+        setSelectedTag(resolvedTarget);
+      } else if (selectedTag && selectedTag.toLowerCase() === targetLower && res?.mergedIntoExisting) {
+        setSelectedTag(resolvedTarget);
+      }
+
+      showToast(
+        res?.mergedIntoExisting
+          ? `Merged #${sourceTag} into #${resolvedTarget} (${res.affectedLinksCount} link(s))`
+          : `Renamed #${sourceTag} to #${resolvedTarget}`,
+        'success'
+      );
+      return res;
+    } catch (err) {
+      showToast(err.message || 'Failed to rename tag', 'error');
+      throw err;
+    }
+  };
+
+  const handleDeleteTag = async (tagName) => {
+    try {
+      const res = await api.deleteTag(tagName);
+      const targetLower = tagName.trim().toLowerCase();
+
+      setDbLinks((prev) =>
+        (prev || []).map((l) => ({
+          ...l,
+          customTags: (l.customTags || []).filter((t) => String(t).toLowerCase() !== targetLower),
+        }))
+      );
+
+      if (selectedTag && selectedTag.toLowerCase() === targetLower) {
+        setSelectedTag(null);
+      }
+
+      showToast(`Deleted tag #${tagName}`, 'info');
+      return res;
+    } catch (err) {
+      showToast(err.message || 'Failed to delete tag', 'error');
       throw err;
     }
   };
@@ -1274,7 +1361,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         title: 'All Bookmarks',
         subtitle: isLoadingApi
           ? 'Loading your bookmarks...'
-          : `${allLinks.length} total saved links across ${collections.length} collections`,
+          : `${activeBookmarkCount} total saved links across ${collections.length} collections`,
       };
     }
     if (activeView === 'favorites') {
@@ -1356,7 +1443,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
       };
     }
     return { title: 'Bookmarks', subtitle: '' };
-  }, [activeView, activeCollectionId, collections, collectionCounts, searchQuery, selectedTag, displayedLinks.length, allLinks.length, favoriteCount, readLaterCount, archiveCount, topRatedCount, rewatchCount, watchedCount, allTags.length, isLoadingApi, selectedFriend, activeFriendCol, friendLinks.length]);
+  }, [activeView, activeCollectionId, collections, collectionCounts, searchQuery, selectedTag, displayedLinks.length, activeBookmarkCount, favoriteCount, readLaterCount, archiveCount, topRatedCount, rewatchCount, watchedCount, allTags.length, isLoadingApi, selectedFriend, activeFriendCol, friendLinks.length]);
 
   return (
     <div
@@ -1394,7 +1481,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         topRatedCount={topRatedCount}
         rewatchCount={rewatchCount}
         watchedCount={watchedCount}
-        totalLinkCount={allLinks.length}
+        totalLinkCount={activeBookmarkCount}
         collectionCounts={collectionCounts}
         selectedTag={selectedTag}
         onSelectTag={(tag) => {
@@ -1526,6 +1613,8 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
               setFilters(INITIAL_FILTERS);
               setActiveView('all');
             }}
+            onRenameOrMergeTag={handleRenameOrMergeTag}
+            onDeleteTag={handleDeleteTag}
             onBack={() => setActiveView('all')}
             theme={theme}
           />
@@ -2576,7 +2665,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
           try {
             const [cols, links] = await Promise.all([
               api.getCollections().catch(() => null),
-              api.getLinks({ view: 'all' }).catch(() => null)
+              api.getLinks({ view: 'everything' }).catch(() => null)
             ]);
             if (cols) setCollections(cols);
             if (links) setDbLinks(links);

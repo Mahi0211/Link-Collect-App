@@ -63,6 +63,9 @@ public class LinkService : ILinkService
                 case "watched":
                     query = query.Where(l => l.Watched && !l.IsArchived);
                     break;
+                case "everything":
+                    // Include both active and archived bookmarks for full workspace sync
+                    break;
                 case "all":
                 default:
                     // In default "all" view, do not display archived items
@@ -514,6 +517,7 @@ public class LinkService : ILinkService
 
         var links = await _context.Links
             .Include(l => l.LinkTags)
+                .ThenInclude(lt => lt.Tag)
             .Where(l => l.UserId == userId && request.LinkIds.Contains(l.Id))
             .ToListAsync(cancellationToken);
 
@@ -629,6 +633,25 @@ public class LinkService : ILinkService
                 }
                 break;
 
+            case "removetag":
+                if (!string.IsNullOrWhiteSpace(request.Tag))
+                {
+                    var tagLower = request.Tag.Trim().ToLower();
+                    foreach (var link in links)
+                    {
+                        var matchingJoins = link.LinkTags
+                            .Where(lt => lt.Tag != null && lt.Tag.Name.ToLower() == tagLower)
+                            .ToList();
+                        if (matchingJoins.Count > 0)
+                        {
+                            _context.LinkTags.RemoveRange(matchingJoins);
+                            link.UpdatedAt = DateTime.UtcNow;
+                            count++;
+                        }
+                    }
+                }
+                break;
+
             case "makepublic":
             case "public":
                 foreach (var link in links)
@@ -668,6 +691,7 @@ public class LinkService : ILinkService
             "archive" => $"archived {count} link(s)",
             "unarchive" => $"unarchived {count} link(s)",
             "addtag" => $"tagged {count} link(s)",
+            "removetag" => $"removed tag from {count} link(s)",
             _ => $"applied '{request.Action}' to {count} link(s)"
         };
 
@@ -897,6 +921,206 @@ public class LinkService : ILinkService
             CreatedAt = col.CreatedAt,
             LinksCount = publicLinks.Count,
             Links = publicLinks
+        };
+    }
+
+    public async Task<List<TagSummaryDto>> GetUserTagsAsync(int userId, CancellationToken cancellationToken = default)
+    {
+        var tags = await _context.Tags
+            .AsNoTracking()
+            .Where(t => t.UserId == userId)
+            .Select(t => new
+            {
+                t.Name,
+                Count = t.LinkTags.Count(lt => lt.LinkItem != null && !lt.LinkItem.IsArchived)
+            })
+            .ToListAsync(cancellationToken);
+
+        return tags
+            .GroupBy(t => t.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new TagSummaryDto
+            {
+                Name = g.First().Name,
+                Count = g.Sum(x => x.Count)
+            })
+            .OrderByDescending(t => t.Count)
+            .ThenBy(t => t.Name)
+            .ToList();
+    }
+
+    public async Task<TagRenameResultDto> RenameOrMergeTagAsync(int userId, RenameOrMergeTagDto request, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.SourceTag) || string.IsNullOrWhiteSpace(request.TargetTag))
+        {
+            throw new BadRequestException("Source and target tag names are required.");
+        }
+
+        var sourceName = request.SourceTag.Trim().TrimStart('#');
+        var targetName = request.TargetTag.Trim().TrimStart('#');
+
+        if (string.IsNullOrWhiteSpace(sourceName) || string.IsNullOrWhiteSpace(targetName))
+        {
+            throw new BadRequestException("Tag name cannot be empty.");
+        }
+        if (targetName.Length > 100)
+        {
+            throw new BadRequestException("Tag name must be 100 characters or fewer.");
+        }
+
+        var sourceLower = sourceName.ToLower();
+        var targetLower = targetName.ToLower();
+
+        var sourceTags = await _context.Tags
+            .Where(t => t.UserId == userId && t.Name.ToLower() == sourceLower)
+            .ToListAsync(cancellationToken);
+
+        if (sourceTags.Count == 0)
+        {
+            throw new NotFoundException($"Tag '{sourceName}' not found.");
+        }
+
+        if (string.Equals(sourceName, targetName, StringComparison.Ordinal))
+        {
+            return new TagRenameResultDto
+            {
+                SourceTag = sourceName,
+                TargetTag = targetName,
+                MergedIntoExisting = false,
+                AffectedLinksCount = 0
+            };
+        }
+
+        var sourceIds = sourceTags.Select(t => t.Id).ToHashSet();
+
+        // Check if a different tag already uses targetLower (merge scenario)
+        var existingTargetTag = sourceLower != targetLower
+            ? await _context.Tags.FirstOrDefaultAsync(
+                t => t.UserId == userId && t.Name.ToLower() == targetLower && !sourceIds.Contains(t.Id),
+                cancellationToken)
+            : null;
+
+        if (existingTargetTag != null)
+        {
+            var existingTargetLinkIds = (await _context.LinkTags
+                .Where(lt => lt.TagId == existingTargetTag.Id)
+                .Select(lt => lt.LinkItemId)
+                .ToListAsync(cancellationToken))
+                .ToHashSet();
+
+            var sourceJoins = await _context.LinkTags
+                .Where(lt => sourceIds.Contains(lt.TagId))
+                .ToListAsync(cancellationToken);
+
+            var affectedLinks = new HashSet<int>();
+            foreach (var join in sourceJoins)
+            {
+                _context.LinkTags.Remove(join);
+                if (existingTargetLinkIds.Add(join.LinkItemId))
+                {
+                    _context.LinkTags.Add(new LinkTag
+                    {
+                        LinkItemId = join.LinkItemId,
+                        TagId = existingTargetTag.Id
+                    });
+                }
+                affectedLinks.Add(join.LinkItemId);
+            }
+
+            _context.Tags.RemoveRange(sourceTags);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return new TagRenameResultDto
+            {
+                SourceTag = sourceName,
+                TargetTag = existingTargetTag.Name,
+                MergedIntoExisting = true,
+                AffectedLinksCount = affectedLinks.Count
+            };
+        }
+
+        // Rename primary tag cleanly and fold any legacy duplicate-cased Tag rows into it
+        var primaryTag = sourceTags[0];
+        primaryTag.Name = targetName;
+
+        var primaryLinkIds = (await _context.LinkTags
+            .Where(lt => lt.TagId == primaryTag.Id)
+            .Select(lt => lt.LinkItemId)
+            .ToListAsync(cancellationToken))
+            .ToHashSet();
+
+        var affectedRenameLinks = new HashSet<int>(primaryLinkIds);
+        if (sourceTags.Count > 1)
+        {
+            var duplicateIds = sourceTags.Skip(1).Select(t => t.Id).ToList();
+            var dupJoins = await _context.LinkTags
+                .Where(lt => duplicateIds.Contains(lt.TagId))
+                .ToListAsync(cancellationToken);
+
+            foreach (var join in dupJoins)
+            {
+                _context.LinkTags.Remove(join);
+                if (primaryLinkIds.Add(join.LinkItemId))
+                {
+                    _context.LinkTags.Add(new LinkTag
+                    {
+                        LinkItemId = join.LinkItemId,
+                        TagId = primaryTag.Id
+                    });
+                }
+                affectedRenameLinks.Add(join.LinkItemId);
+            }
+
+            _context.Tags.RemoveRange(sourceTags.Skip(1));
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return new TagRenameResultDto
+        {
+            SourceTag = sourceName,
+            TargetTag = primaryTag.Name,
+            MergedIntoExisting = false,
+            AffectedLinksCount = affectedRenameLinks.Count
+        };
+    }
+
+    public async Task<TagDeleteResultDto> DeleteTagAsync(int userId, string tagName, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(tagName))
+        {
+            throw new BadRequestException("Tag name is required.");
+        }
+
+        var normalized = tagName.Trim().TrimStart('#');
+        var lower = normalized.ToLower();
+
+        var matchingTags = await _context.Tags
+            .Where(t => t.UserId == userId && t.Name.ToLower() == lower)
+            .ToListAsync(cancellationToken);
+
+        if (matchingTags.Count == 0)
+        {
+            throw new NotFoundException($"Tag '{normalized}' not found.");
+        }
+
+        var tagIds = matchingTags.Select(t => t.Id).ToList();
+        var joins = await _context.LinkTags
+            .Where(lt => tagIds.Contains(lt.TagId))
+            .ToListAsync(cancellationToken);
+
+        var affectedLinksCount = joins.Select(j => j.LinkItemId).Distinct().Count();
+        if (joins.Count > 0)
+        {
+            _context.LinkTags.RemoveRange(joins);
+        }
+
+        _context.Tags.RemoveRange(matchingTags);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return new TagDeleteResultDto
+        {
+            TagName = normalized,
+            RemovedLinksCount = affectedLinksCount
         };
     }
 

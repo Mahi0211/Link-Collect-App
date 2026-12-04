@@ -32,9 +32,40 @@ public class LinkStatusDto
 public class BulkLinkActionDto
 {
     public List<int> LinkIds { get; set; } = new();
-    public string Action { get; set; } = string.Empty; // "delete" | "move" | "archive" | "unarchive" | "favorite" | "unfavorite" | "readLater" | "unreadLater" | "addTag" | "makePublic" | "makePrivate"
+    public string Action { get; set; } = string.Empty; // "delete" | "move" | "archive" | "unarchive" | "favorite" | "unfavorite" | "readLater" | "unreadLater" | "addTag" | "removeTag" | "makePublic" | "makePrivate"
     public int? TargetCollectionId { get; set; }
     public string? Tag { get; set; }
+}
+
+public class TagSummaryDto
+{
+    public string Name { get; set; } = string.Empty;
+    public int Count { get; set; }
+}
+
+public class RenameOrMergeTagDto
+{
+    [System.ComponentModel.DataAnnotations.Required]
+    [System.ComponentModel.DataAnnotations.MaxLength(100)]
+    public string SourceTag { get; set; } = string.Empty;
+
+    [System.ComponentModel.DataAnnotations.Required]
+    [System.ComponentModel.DataAnnotations.MaxLength(100)]
+    public string TargetTag { get; set; } = string.Empty;
+}
+
+public class TagRenameResultDto
+{
+    public string SourceTag { get; set; } = string.Empty;
+    public string TargetTag { get; set; } = string.Empty;
+    public bool MergedIntoExisting { get; set; }
+    public int AffectedLinksCount { get; set; }
+}
+
+public class TagDeleteResultDto
+{
+    public string TagName { get; set; } = string.Empty;
+    public int RemovedLinksCount { get; set; }
 }
 
 public class BulkActionResultDto

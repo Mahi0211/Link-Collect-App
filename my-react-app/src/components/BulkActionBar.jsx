@@ -9,11 +9,13 @@ import {
   Heart,
   Clock,
   Archive,
+  ArchiveRestore,
   Download,
   Trash2,
   ChevronDown,
   Loader2,
-  FileText
+  FileText,
+  Minus
 } from 'lucide-react';
 import { exportToNetscapeHtml, exportToCsv, triggerFileDownload } from '../utils/bookmarkParser';
 
@@ -32,6 +34,7 @@ export function BulkActionBar({
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [confirmDeleteCount, setConfirmDeleteCount] = useState(null);
   const [tagInput, setTagInput] = useState('');
+  const [tagActionMode, setTagActionMode] = useState('addTag'); // 'addTag' | 'removeTag'
   const barRef = useRef(null);
 
   const safeSelectedIds = Array.isArray(selectedIds) ? selectedIds : [];
@@ -102,16 +105,25 @@ export function BulkActionBar({
 
   const isAllSelected = safeSelectedIds.length === safeAllIds.length && safeAllIds.length > 0;
   const selectedLinks = safeLinks.filter(l => safeSelectedIds.includes(l.id));
+  const allSelectedFavorite = selectedLinks.length > 0 && selectedLinks.every(l => Boolean(l.isFavorite));
+  const allSelectedReadLater = selectedLinks.length > 0 && selectedLinks.every(l => Boolean(l.isReadLater));
+  const allSelectedArchived = selectedLinks.length > 0 && selectedLinks.every(l => Boolean(l.isArchived));
+  const selectedTagPool = Array.from(
+    new Set(
+      selectedLinks.flatMap(l => (Array.isArray(l.customTags) ? l.customTags : []))
+    )
+  ).slice(0, 10);
 
   const handleMove = (colId) => {
     setShowMoveMenu(false);
     onExecuteAction({ action: 'move', targetCollectionId: colId });
   };
 
-  const handleAddTag = (e) => {
+  const handleTagSubmit = (e) => {
     e.preventDefault();
-    if (!tagInput.trim()) return;
-    onExecuteAction({ action: 'addTag', tag: tagInput.trim() });
+    const cleaned = tagInput.trim().replace(/^#/, '');
+    if (!cleaned) return;
+    onExecuteAction({ action: tagActionMode, tag: cleaned });
     setTagInput('');
     setShowTagPrompt(false);
   };
@@ -312,11 +324,11 @@ export function BulkActionBar({
             </kbd>
           </button>
 
-          {/* Tag Input Popover */}
+          {/* Tag Add/Remove Popover */}
           {showTagPrompt && (
             <form
-              onSubmit={handleAddTag}
-              className="absolute bottom-full mb-3 left-0 w-60 rounded-2xl border border-white/10 shadow-2xl p-2.5 z-50 animate-fade-in"
+              onSubmit={handleTagSubmit}
+              className="absolute bottom-full mb-3 left-0 w-64 rounded-2xl border border-white/10 shadow-2xl p-2.5 z-50 animate-fade-in"
               style={{
                 background: 'rgba(18, 22, 38, 0.95)',
                 backdropFilter: 'blur(20px)',
@@ -324,18 +336,65 @@ export function BulkActionBar({
                 boxShadow: '0 20px 40px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.08)',
               }}
             >
+              <div className="flex items-center justify-between gap-1 mb-2 p-0.5 rounded-lg bg-slate-900/90 border border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setTagActionMode('addTag')}
+                  className={`flex-1 text-[11px] font-semibold py-1 rounded-md transition-colors cursor-pointer ${
+                    tagActionMode === 'addTag'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  + Add Tag
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTagActionMode('removeTag')}
+                  className={`flex-1 text-[11px] font-semibold py-1 rounded-md transition-colors cursor-pointer ${
+                    tagActionMode === 'removeTag'
+                      ? 'bg-rose-600 text-white'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  - Remove Tag
+                </button>
+              </div>
               <div className="text-[11px] font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
-                <Tag size={12} className="text-teal-400" />
-                <span>Add tag to {selectedIds.length} link(s)</span>
+                {tagActionMode === 'addTag' ? (
+                  <Tag size={12} className="text-teal-400" />
+                ) : (
+                  <Minus size={12} className="text-rose-400" />
+                )}
+                <span>
+                  {tagActionMode === 'addTag' ? 'Add tag to' : 'Remove tag from'} {selectedIds.length} link(s)
+                </span>
               </div>
               <input
                 type="text"
                 autoFocus
-                placeholder="e.g. tutorial, research..."
+                placeholder={tagActionMode === 'addTag' ? 'e.g. tutorial, research...' : 'Tag name to remove...'}
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
                 className="w-full bg-slate-900/90 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 mb-2"
               />
+              {tagActionMode === 'removeTag' && selectedTagPool.length > 0 && (
+                <div className="flex flex-wrap gap-1 mb-2 max-h-20 overflow-y-auto">
+                  {selectedTagPool.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        onExecuteAction({ action: 'removeTag', tag: t });
+                        setShowTagPrompt(false);
+                      }}
+                      className="text-[10.5px] px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 hover:bg-rose-500/30 cursor-pointer"
+                    >
+                      #{t} ×
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="flex justify-end gap-1.5">
                 <button
                   type="button"
@@ -347,9 +406,13 @@ export function BulkActionBar({
                 <button
                   type="submit"
                   disabled={!tagInput.trim()}
-                  className="text-xs bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-medium px-3 py-1 rounded-md transition-colors"
+                  className={`text-xs disabled:opacity-50 text-white font-medium px-3 py-1 rounded-md transition-colors ${
+                    tagActionMode === 'removeTag'
+                      ? 'bg-rose-600 hover:bg-rose-500'
+                      : 'bg-indigo-600 hover:bg-indigo-500'
+                  }`}
                 >
-                  Apply
+                  {tagActionMode === 'removeTag' ? 'Remove' : 'Apply'}
                 </button>
               </div>
             </form>
@@ -388,51 +451,66 @@ export function BulkActionBar({
           <span>Private</span>
         </button>
 
-        {/* 6. Compact Icon Actions (Favorite, Read Later, Archive) */}
+        {/* 6. Compact Icon Actions (Favorite/Unfavorite, Read Later/Unread, Archive/Unarchive) */}
         <div className="flex items-center gap-1">
-          {/* Favorite */}
+          {/* Favorite / Unfavorite */}
           <button
             type="button"
-            onClick={() => onExecuteAction({ action: 'favorite' })}
+            onClick={() => onExecuteAction({ action: allSelectedFavorite ? 'unfavorite' : 'favorite' })}
             disabled={isLoading}
-            className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl border border-white/[0.06] hover:border-white/[0.15] text-slate-400 hover:text-rose-400 transition-all cursor-pointer"
+            className={`w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl border transition-all cursor-pointer ${
+              allSelectedFavorite
+                ? 'border-rose-500/45 text-rose-400 hover:text-rose-300'
+                : 'border-white/[0.06] hover:border-white/[0.15] text-slate-400 hover:text-rose-400'
+            }`}
             style={{
-              background: 'rgba(255, 255, 255, 0.04)',
+              background: allSelectedFavorite ? 'rgba(244, 63, 94, 0.16)' : 'rgba(255, 255, 255, 0.04)',
               boxShadow: 'inset 0 1px 0 0 rgba(255, 255, 255, 0.04)',
             }}
-            title="Mark as Favorite"
+            title={allSelectedFavorite ? 'Remove from Favorites' : 'Mark as Favorite'}
+            aria-label={allSelectedFavorite ? 'Remove selected from favorites' : 'Mark selected as favorite'}
           >
-            <Heart size={14} />
+            <Heart size={14} fill={allSelectedFavorite ? 'currentColor' : 'none'} />
           </button>
 
-          {/* Read Later */}
+          {/* Read Later / Remove Read Later */}
           <button
             type="button"
-            onClick={() => onExecuteAction({ action: 'readLater' })}
+            onClick={() => onExecuteAction({ action: allSelectedReadLater ? 'unreadLater' : 'readLater' })}
             disabled={isLoading}
-            className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl border border-white/[0.06] hover:border-white/[0.15] text-slate-400 hover:text-amber-400 transition-all cursor-pointer"
+            className={`w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl border transition-all cursor-pointer ${
+              allSelectedReadLater
+                ? 'border-amber-500/45 text-amber-400 hover:text-amber-300'
+                : 'border-white/[0.06] hover:border-white/[0.15] text-slate-400 hover:text-amber-400'
+            }`}
             style={{
-              background: 'rgba(255, 255, 255, 0.04)',
+              background: allSelectedReadLater ? 'rgba(245, 158, 11, 0.16)' : 'rgba(255, 255, 255, 0.04)',
               boxShadow: 'inset 0 1px 0 0 rgba(255, 255, 255, 0.04)',
             }}
-            title="Read Later"
+            title={allSelectedReadLater ? 'Remove from Read Later' : 'Read Later'}
+            aria-label={allSelectedReadLater ? 'Remove selected from read later' : 'Mark selected read later'}
           >
-            <Clock size={14} />
+            <Clock size={14} fill={allSelectedReadLater ? 'currentColor' : 'none'} />
           </button>
 
-          {/* Archive */}
+          {/* Archive / Restore */}
           <button
             type="button"
-            onClick={() => onExecuteAction({ action: 'archive' })}
+            onClick={() => onExecuteAction({ action: allSelectedArchived ? 'unarchive' : 'archive' })}
             disabled={isLoading}
-            className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl border border-white/[0.06] hover:border-white/[0.15] text-slate-400 hover:text-purple-400 transition-all cursor-pointer"
+            className={`w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl border transition-all cursor-pointer ${
+              allSelectedArchived
+                ? 'border-purple-500/45 text-purple-300 hover:text-purple-200'
+                : 'border-white/[0.06] hover:border-white/[0.15] text-slate-400 hover:text-purple-400'
+            }`}
             style={{
-              background: 'rgba(255, 255, 255, 0.04)',
+              background: allSelectedArchived ? 'rgba(168, 85, 247, 0.18)' : 'rgba(255, 255, 255, 0.04)',
               boxShadow: 'inset 0 1px 0 0 rgba(255, 255, 255, 0.04)',
             }}
-            title="Archive"
+            title={allSelectedArchived ? 'Restore from Archive' : 'Archive'}
+            aria-label={allSelectedArchived ? 'Restore selected from archive' : 'Archive selected'}
           >
-            <Archive size={14} />
+            {allSelectedArchived ? <ArchiveRestore size={14} /> : <Archive size={14} />}
           </button>
         </div>
 

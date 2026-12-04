@@ -269,4 +269,89 @@ public class LinkServiceTests
         Assert.Equal(1, await context.Collections.CountAsync(c => c.UserId == 1));
         Assert.Equal(3, await context.Links.CountAsync(l => l.UserId == 1));
     }
+
+    [Fact]
+    public async Task RenameOrMergeTagAsync_RenamesInPlaceAndMergesCollisionsCleanly()
+    {
+        using var context = CreateDbContext(nameof(RenameOrMergeTagAsync_RenamesInPlaceAndMergesCollisionsCleanly));
+        context.Tags.AddRange(
+            new Tag { Id = 1, UserId = 1, Name = "js" },
+            new Tag { Id = 2, UserId = 1, Name = "javascript" },
+            new Tag { Id = 3, UserId = 1, Name = "react-ui" }
+        );
+        context.Links.AddRange(
+            new LinkItem { Id = 10, UserId = 1, Url = "https://a.example.com", Title = "A", Domain = "a.example.com" },
+            new LinkItem { Id = 11, UserId = 1, Url = "https://b.example.com", Title = "B", Domain = "b.example.com" }
+        );
+        context.LinkTags.AddRange(
+            new LinkTag { LinkItemId = 10, TagId = 1 },
+            new LinkTag { LinkItemId = 11, TagId = 1 },
+            new LinkTag { LinkItemId = 11, TagId = 2 },
+            new LinkTag { LinkItemId = 10, TagId = 3 }
+        );
+        await context.SaveChangesAsync();
+
+        var service = new LinkService(context, new StubMetadataService());
+
+        // Merge "js" into existing "javascript" without duplicate LinkTag PK collisions on link 11
+        var mergeResult = await service.RenameOrMergeTagAsync(1, new RenameOrMergeTagDto
+        {
+            SourceTag = "js",
+            TargetTag = "javascript"
+        });
+        Assert.True(mergeResult.MergedIntoExisting);
+        Assert.Equal(2, mergeResult.AffectedLinksCount);
+        Assert.False(await context.Tags.AnyAsync(t => t.Id == 1));
+        Assert.Equal(2, await context.LinkTags.CountAsync(lt => lt.TagId == 2));
+
+        // Rename "react-ui" -> "design-systems"
+        var renameResult = await service.RenameOrMergeTagAsync(1, new RenameOrMergeTagDto
+        {
+            SourceTag = "react-ui",
+            TargetTag = "design-systems"
+        });
+        Assert.False(renameResult.MergedIntoExisting);
+        Assert.Equal("design-systems", renameResult.TargetTag);
+        Assert.Equal("design-systems", (await context.Tags.FindAsync(3))!.Name);
+    }
+
+    [Fact]
+    public async Task ExecuteBulkActionAsync_RemoveTagAndDeleteTagAsync_RemovesJoinsAndKeepsLinks()
+    {
+        using var context = CreateDbContext(nameof(ExecuteBulkActionAsync_RemoveTagAndDeleteTagAsync_RemovesJoinsAndKeepsLinks));
+        context.Tags.AddRange(
+            new Tag { Id = 1, UserId = 1, Name = "temp" },
+            new Tag { Id = 2, UserId = 1, Name = "cleanup" }
+        );
+        context.Links.AddRange(
+            new LinkItem { Id = 1, UserId = 1, Url = "https://1.example.com", Title = "One", Domain = "1.example.com", IsArchived = true },
+            new LinkItem { Id = 2, UserId = 1, Url = "https://2.example.com", Title = "Two", Domain = "2.example.com" }
+        );
+        context.LinkTags.AddRange(
+            new LinkTag { LinkItemId = 1, TagId = 1 },
+            new LinkTag { LinkItemId = 2, TagId = 1 },
+            new LinkTag { LinkItemId = 2, TagId = 2 }
+        );
+        await context.SaveChangesAsync();
+
+        var service = new LinkService(context, new StubMetadataService());
+
+        var removeTagRes = await service.ExecuteBulkActionAsync(1, new BulkLinkActionDto
+        {
+            LinkIds = [1],
+            Action = "removeTag",
+            Tag = "temp"
+        });
+        Assert.Equal(1, removeTagRes.SuccessCount);
+        Assert.Single(await context.LinkTags.Where(lt => lt.TagId == 1).ToListAsync());
+
+        // Everything view returns archived + active
+        var allItems = await service.GetUserLinksAsync(1, view: "everything");
+        Assert.Equal(2, allItems.Count);
+
+        var deleteTagRes = await service.DeleteTagAsync(1, "cleanup");
+        Assert.Equal(1, deleteTagRes.RemovedLinksCount);
+        Assert.Null(await context.Tags.FindAsync(2));
+        Assert.Equal(2, await context.Links.CountAsync());
+    }
 }

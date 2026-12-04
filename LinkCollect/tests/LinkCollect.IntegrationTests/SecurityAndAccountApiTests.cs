@@ -231,6 +231,65 @@ public class SecurityAndAccountApiTests : IClassFixture<LinkCollectWebApplicatio
         var publicShareRes = await _factory.CreateClient().GetAsync($"/api/collections/public/{col.ShareSlug}");
         Assert.Equal(HttpStatusCode.NotFound, publicShareRes.StatusCode);
     }
+
+    [Fact]
+    public async Task TagRenameMergeAndDelete_WithBulkRemoveTag_WorksEndToEnd()
+    {
+        var (client, _) = await CreateAuthenticatedUserAsync("tagops");
+
+        var l1Res = await client.PostAsJsonAsync("/api/links", new CreateLinkDto
+        {
+            Url = "https://example.com/tag-a",
+            Title = "Tag Link A",
+            CustomTags = new List<string> { "js", "docs" }
+        });
+        var l2Res = await client.PostAsJsonAsync("/api/links", new CreateLinkDto
+        {
+            Url = "https://example.com/tag-b",
+            Title = "Tag Link B",
+            CustomTags = new List<string> { "javascript", "js" }
+        });
+        Assert.Equal(HttpStatusCode.Created, l1Res.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, l2Res.StatusCode);
+        var linkA = await l1Res.Content.ReadFromJsonAsync<LinkDto>();
+        var linkB = await l2Res.Content.ReadFromJsonAsync<LinkDto>();
+        Assert.NotNull(linkA);
+        Assert.NotNull(linkB);
+
+        // Merge "js" into "javascript"
+        var mergeRes = await client.PutAsJsonAsync("/api/tags/rename", new RenameOrMergeTagDto
+        {
+            SourceTag = "js",
+            TargetTag = "javascript"
+        });
+        Assert.Equal(HttpStatusCode.OK, mergeRes.StatusCode);
+        var mergePayload = await mergeRes.Content.ReadFromJsonAsync<TagRenameResultDto>();
+        Assert.NotNull(mergePayload);
+        Assert.True(mergePayload.MergedIntoExisting);
+
+        // Bulk removeTag on linkA ("javascript")
+        var bulkRemoveRes = await client.PostAsJsonAsync("/api/links/bulk", new BulkLinkActionDto
+        {
+            LinkIds = new List<int> { linkA.Id },
+            Action = "removeTag",
+            Tag = "javascript"
+        });
+        Assert.Equal(HttpStatusCode.OK, bulkRemoveRes.StatusCode);
+
+        var tagsAfterBulk = await client.GetFromJsonAsync<List<TagSummaryDto>>("/api/tags");
+        Assert.NotNull(tagsAfterBulk);
+        var jsTag = tagsAfterBulk.FirstOrDefault(t => t.Name == "javascript");
+        Assert.NotNull(jsTag);
+        Assert.Equal(1, jsTag.Count);
+
+        // Delete "docs" tag
+        var deleteTagRes = await client.DeleteAsync("/api/tags?name=docs");
+        Assert.Equal(HttpStatusCode.OK, deleteTagRes.StatusCode);
+
+        var refreshedLinkA = await client.GetFromJsonAsync<LinkDto>($"/api/links/{linkA.Id}");
+        Assert.NotNull(refreshedLinkA);
+        Assert.Empty(refreshedLinkA.CustomTags);
+    }
 }
 
 public class EnvironmentAndRateLimitApiTests

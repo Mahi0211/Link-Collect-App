@@ -7,6 +7,11 @@ import {
   Eye,
   Search,
   Sparkles,
+  Pencil,
+  Trash2,
+  AlertTriangle,
+  Loader2,
+  Check,
   X
 } from 'lucide-react';
 import { themes } from '../utils/themes';
@@ -313,7 +318,16 @@ const DeckWingCard = React.memo(function DeckWingCard({ item, rankNumber, slotIn
   );
 });
 
-const TagDeckCard = React.memo(function TagDeckCard({ tagEntry, rankIndex, rankMode, activeRotation, onSelectTag, theme }) {
+const TagDeckCard = React.memo(function TagDeckCard({
+  tagEntry,
+  rankIndex,
+  rankMode,
+  activeRotation,
+  onSelectTag,
+  onRequestRename,
+  onRequestDelete,
+  theme,
+}) {
   const colors = themes[theme] || themes.dark;
   const isDark = theme === 'dark';
   const palette = useMemo(() => getDeckPalette(tagEntry.tag), [tagEntry.tag]);
@@ -339,14 +353,21 @@ const TagDeckCard = React.memo(function TagDeckCard({ tagEntry, rankIndex, rankM
   const frontMetric = frontItem ? formatCompactMetric(frontItem, rankMode) : null;
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       data-testid={`tag-deck-${tagEntry.tag}`}
       data-tag-name={tagEntry.tag}
       data-tag-count={tagEntry.count}
       data-front-card-step={rotationStep}
       data-front-link-id={frontItem?.id || frontItem?.url || ''}
       onClick={() => onSelectTag(tagEntry.tag)}
+      onKeyDown={(e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+          e.preventDefault();
+          onSelectTag(tagEntry.tag);
+        }
+      }}
       aria-label={`Open #${tagEntry.tag} tag collection (${tagEntry.count} ${tagEntry.count === 1 ? 'link' : 'links'})`}
       className="lc-tag-deck"
       style={{
@@ -633,18 +654,85 @@ const TagDeckCard = React.memo(function TagDeckCard({ tagEntry, rankIndex, rankM
             </span>
           </>
         )}
+        {(onRequestRename || onRequestDelete) && (
+          <>
+            <span style={{ opacity: 0.4 }}>•</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              {onRequestRename && (
+                <button
+                  type="button"
+                  aria-label={`Rename or merge #${tagEntry.tag}`}
+                  title={`Rename or merge #${tagEntry.tag}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRequestRename(tagEntry);
+                  }}
+                  style={{
+                    background: 'none',
+                    border: `1px solid ${colors.border}`,
+                    borderRadius: '6px',
+                    padding: '3px 5px',
+                    color: colors.textSecondary,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Pencil size={10} />
+                </button>
+              )}
+              {onRequestDelete && (
+                <button
+                  type="button"
+                  aria-label={`Delete tag #${tagEntry.tag}`}
+                  title={`Delete tag #${tagEntry.tag}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRequestDelete(tagEntry);
+                  }}
+                  style={{
+                    background: 'none',
+                    border: '1px solid rgba(239, 68, 68, 0.35)',
+                    borderRadius: '6px',
+                    padding: '3px 5px',
+                    color: '#ef4444',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Trash2 size={10} />
+                </button>
+              )}
+            </span>
+          </>
+        )}
       </div>
-    </button>
+    </div>
   );
 });
 
-export function TagsPage({ links = [], onSelectTag, onBack, theme = 'dark' }) {
+export function TagsPage({
+  links = [],
+  onSelectTag,
+  onRenameOrMergeTag,
+  onDeleteTag,
+  onBack,
+  theme = 'dark',
+}) {
   const colors = themes[theme] || themes.dark;
   const isDark = theme === 'dark';
 
   const [tagFilter, setTagFilter] = useState('');
   const [rankMode, setRankMode] = useState('combined'); // 'combined' | 'viewed' | 'rated'
   const [rotationTick, setRotationTick] = useState(0);
+
+  // Rename / Merge / Delete tag modal states
+  const [renameTargetEntry, setRenameTargetEntry] = useState(null);
+  const [nextTagName, setNextTagName] = useState('');
+  const [tagActionError, setTagActionError] = useState('');
+  const [isProcessingTag, setIsProcessingTag] = useState(false);
+  const [deleteTargetEntry, setDeleteTargetEntry] = useState(null);
 
   // Rotate deck cards smoothly every 3 seconds unless user prefers reduced motion
   useEffect(() => {
@@ -712,6 +800,54 @@ export function TagsPage({ links = [], onSelectTag, onBack, theme = 'dark' }) {
     if (!q) return rankedTags;
     return rankedTags.filter((entry) => entry.tag.toLowerCase().includes(q));
   }, [rankedTags, tagFilter]);
+
+  const normalizedNextTag = nextTagName.trim().replace(/^#/, '');
+  const existingMergeMatch = useMemo(() => {
+    if (!renameTargetEntry || !normalizedNextTag) return null;
+    const sourceLower = renameTargetEntry.tag.toLowerCase();
+    const targetLower = normalizedNextTag.toLowerCase();
+    if (sourceLower === targetLower) return null;
+    return rankedTags.find((t) => t.tag.toLowerCase() === targetLower) || null;
+  }, [renameTargetEntry, normalizedNextTag, rankedTags]);
+
+  const openRenameModal = (entry) => {
+    setRenameTargetEntry(entry);
+    setNextTagName(entry.tag);
+    setTagActionError('');
+  };
+
+  const handleConfirmRenameOrMerge = async (e) => {
+    e.preventDefault();
+    if (!renameTargetEntry) return;
+    if (!normalizedNextTag) {
+      setTagActionError('Please enter a target tag name.');
+      return;
+    }
+
+    setIsProcessingTag(true);
+    setTagActionError('');
+    try {
+      await onRenameOrMergeTag?.(renameTargetEntry.tag, normalizedNextTag);
+      setRenameTargetEntry(null);
+    } catch (err) {
+      setTagActionError(err?.message || 'Failed to update tag.');
+    } finally {
+      setIsProcessingTag(false);
+    }
+  };
+
+  const handleConfirmDeleteTag = async () => {
+    if (!deleteTargetEntry) return;
+    setIsProcessingTag(true);
+    try {
+      await onDeleteTag?.(deleteTargetEntry.tag);
+      setDeleteTargetEntry(null);
+    } catch {
+      // error toast shown by parent
+    } finally {
+      setIsProcessingTag(false);
+    }
+  };
 
   return (
     <div
@@ -1078,6 +1214,8 @@ export function TagsPage({ links = [], onSelectTag, onBack, theme = 'dark' }) {
                 rankMode={rankMode}
                 activeRotation={entry.topLinks.length > 1 ? rotationTick : 0}
                 onSelectTag={onSelectTag}
+                onRequestRename={onRenameOrMergeTag ? openRenameModal : undefined}
+                onRequestDelete={onDeleteTag ? (target) => setDeleteTargetEntry(target) : undefined}
                 theme={theme}
               />
             ))}
@@ -1121,6 +1259,304 @@ export function TagsPage({ links = [], onSelectTag, onBack, theme = 'dark' }) {
           </div>
         )}
       </div>
+
+      {/* Rename or Merge Tag Modal */}
+      {renameTargetEntry && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 120,
+            backgroundColor: 'rgba(0, 0, 0, 0.72)',
+            backdropFilter: 'blur(5px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <form
+            onSubmit={handleConfirmRenameOrMerge}
+            style={{
+              width: '100%',
+              maxWidth: '420px',
+              padding: '24px',
+              borderRadius: '16px',
+              backgroundColor: colors.cardBg,
+              border: `1px solid ${colors.border}`,
+              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.5)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: colors.text }}>
+                  Rename or Merge Tag
+                </h3>
+                <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: colors.textSecondary }}>
+                  Updating <strong>#{renameTargetEntry.tag}</strong> across {renameTargetEntry.count}{' '}
+                  {renameTargetEntry.count === 1 ? 'bookmark' : 'bookmarks'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isProcessingTag}
+                onClick={() => setRenameTargetEntry(null)}
+                style={{ background: 'none', border: 'none', color: colors.textTertiary, cursor: 'pointer', padding: '4px' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: colors.textSecondary, marginBottom: '6px' }}>
+                New or Existing Tag Name *
+              </label>
+              <input
+                type="text"
+                value={nextTagName}
+                onChange={(e) => setNextTagName(e.target.value)}
+                maxLength={100}
+                autoFocus
+                placeholder="Enter new name or pick existing tag to merge..."
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: isDark ? colors.bgTertiary : '#f8fafc',
+                  color: colors.text,
+                  fontSize: '13.5px',
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
+
+            {existingMergeMatch && (
+              <div
+                style={{
+                  padding: '9px 12px',
+                  borderRadius: '9px',
+                  backgroundColor: 'rgba(99, 102, 241, 0.12)',
+                  border: '1px solid rgba(99, 102, 241, 0.35)',
+                  fontSize: '12px',
+                  color: colors.accent,
+                  lineHeight: '1.45',
+                }}
+              >
+                <strong>Merge Preview:</strong> All links tagged <strong>#{renameTargetEntry.tag}</strong> will be merged into existing tag{' '}
+                <strong>#{existingMergeMatch.tag}</strong> ({existingMergeMatch.count} links).
+              </div>
+            )}
+
+            {rankedTags.filter((t) => t.tag.toLowerCase() !== renameTargetEntry.tag.toLowerCase()).length > 0 && (
+              <div>
+                <div style={{ fontSize: '11px', fontWeight: '600', color: colors.textTertiary, marginBottom: '6px' }}>
+                  Quick merge into existing tag:
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', maxHeight: '96px', overflowY: 'auto' }}>
+                  {rankedTags
+                    .filter((t) => t.tag.toLowerCase() !== renameTargetEntry.tag.toLowerCase())
+                    .slice(0, 12)
+                    .map((other) => {
+                      const isPicked = normalizedNextTag.toLowerCase() === other.tag.toLowerCase();
+                      return (
+                        <button
+                          key={other.tag}
+                          type="button"
+                          onClick={() => setNextTagName(other.tag)}
+                          style={{
+                            padding: '4px 9px',
+                            borderRadius: '999px',
+                            border: `1px solid ${isPicked ? colors.accent : colors.border}`,
+                            backgroundColor: isPicked ? colors.accentLight : 'transparent',
+                            color: isPicked ? colors.accent : colors.textSecondary,
+                            fontSize: '11px',
+                            fontWeight: '600',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          #{other.tag} ({other.count})
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
+
+            {tagActionError && (
+              <div
+                role="alert"
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  backgroundColor: 'rgba(239, 68, 68, 0.14)',
+                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                  color: '#ef4444',
+                  fontSize: '12px',
+                }}
+              >
+                {tagActionError}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                type="button"
+                disabled={isProcessingTag}
+                onClick={() => setRenameTargetEntry(null)}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: '8px',
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: 'transparent',
+                  color: colors.textSecondary,
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isProcessingTag || !normalizedNextTag}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '8px 16px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: colors.accent,
+                  color: '#ffffff',
+                  fontSize: '13px',
+                  fontWeight: '600',
+                  cursor: isProcessingTag ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {isProcessingTag ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                <span>{existingMergeMatch ? 'Merge Tags' : 'Save Tag Name'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Delete Tag Confirmation Modal */}
+      {deleteTargetEntry && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 125,
+            backgroundColor: 'rgba(0, 0, 0, 0.76)',
+            backdropFilter: 'blur(5px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '400px',
+              padding: '24px',
+              borderRadius: '16px',
+              backgroundColor: colors.cardBg,
+              border: '1px solid rgba(239, 68, 68, 0.4)',
+              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.55)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div
+                style={{
+                  width: '34px',
+                  height: '34px',
+                  borderRadius: '9px',
+                  backgroundColor: 'rgba(239, 68, 68, 0.15)',
+                  color: '#ef4444',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <AlertTriangle size={18} />
+              </div>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: colors.text }}>
+                  Delete tag #{deleteTargetEntry.tag}?
+                </h3>
+                <p style={{ margin: 0, fontSize: '12px', color: colors.textSecondary }}>
+                  Bookmarks themselves are kept; only the tag label is removed.
+                </p>
+              </div>
+            </div>
+
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: '9px',
+                backgroundColor: isDark ? 'rgba(239, 68, 68, 0.1)' : '#fef2f2',
+                border: isDark ? '1px solid rgba(239, 68, 68, 0.25)' : '1px solid #fecaca',
+                fontSize: '12px',
+                color: isDark ? '#fca5a5' : '#991b1b',
+                lineHeight: '1.5',
+              }}
+            >
+              This removes <strong>#{deleteTargetEntry.tag}</strong> from{' '}
+              <strong>{deleteTargetEntry.count}</strong> bookmark(s).
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                type="button"
+                disabled={isProcessingTag}
+                onClick={() => setDeleteTargetEntry(null)}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: '8px',
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: 'transparent',
+                  color: colors.text,
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isProcessingTag}
+                onClick={handleConfirmDeleteTag}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '8px 16px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: '#ef4444',
+                  color: '#ffffff',
+                  fontSize: '13px',
+                  fontWeight: '600',
+                  cursor: isProcessingTag ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {isProcessingTag ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                <span>{isProcessingTag ? 'Deleting...' : 'Confirm Delete Tag'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

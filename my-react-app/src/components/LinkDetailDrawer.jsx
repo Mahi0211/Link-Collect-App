@@ -195,26 +195,39 @@ export const LinkDetailDrawer = ({
     }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    const rawUrl = (url || '').trim();
+    const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawUrl);
+    const safeNextUrl = toSafeHttpUrl(hasScheme ? rawUrl : `https://${rawUrl}`);
+    if (!safeNextUrl) {
+      if (onShowToast) onShowToast('Please enter a valid http:// or https:// URL', 'error');
+      return;
+    }
+
     if (onUpdateItem) {
-      const urlUnchanged = url.trim() === (item.url || '').trim();
-      onUpdateItem({
-        originalUrl: item.url,
-        url,
-        title,
-        collectionName,
-        notes,
-        thumbnailUrl: urlUnchanged ? item.thumbnailUrl : undefined,
-        customTags: tags,
-        isPublic,
-        isFavorite,
-        isReadLater,
-        rating,
-        review,
-        watched: watched || watchCount > 0,
-        watchCount,
-        rewatchWorthy,
-      });
+      const urlUnchanged = safeNextUrl === (item.url || '').trim();
+      try {
+        await onUpdateItem({
+          originalUrl: item.url,
+          url: safeNextUrl,
+          title,
+          collectionName,
+          notes,
+          thumbnailUrl: urlUnchanged ? item.thumbnailUrl : undefined,
+          customTags: tags,
+          isPublic,
+          isFavorite,
+          isReadLater,
+          rating,
+          review,
+          watched: watched || watchCount > 0,
+          watchCount,
+          rewatchWorthy,
+        });
+      } catch (err) {
+        if (onShowToast) onShowToast(err?.message || 'Failed to update link', 'error');
+        return;
+      }
     }
     if (onShowToast) onShowToast('Link updated successfully!');
     onClose();
@@ -485,16 +498,18 @@ export const LinkDetailDrawer = ({
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
               <input
                 type="text"
+                data-testid="drawer-url-input"
                 value={url}
-                readOnly
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="https://example.com"
                 style={{
                   flex: '1 1 200px',
                   minWidth: '160px',
                   padding: '9px 12px',
                   borderRadius: '8px',
-                  backgroundColor: isDark ? '#141418' : '#f1f5f9',
+                  backgroundColor: isDark ? colors.bgTertiary : '#f8fafc',
                   border: `1px solid ${colors.border}`,
-                  color: colors.textSecondary,
+                  color: colors.text,
                   fontSize: '12.5px',
                   fontFamily: 'var(--font-mono)',
                   outline: 'none',

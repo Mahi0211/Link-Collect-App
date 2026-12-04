@@ -357,6 +357,24 @@ class ApiClient {
   async getPublicCollection(shareSlug) {
     return await this.request(`/collections/public/${encodeURIComponent(shareSlug)}`);
   }
+
+  // Tags Management Endpoints
+  async getTags() {
+    return await this.request('/tags');
+  }
+
+  async renameOrMergeTag(sourceTag, targetTag) {
+    return await this.request('/tags/rename', {
+      method: 'PUT',
+      body: JSON.stringify({ sourceTag, targetTag }),
+    });
+  }
+
+  async deleteTag(tagName) {
+    return await this.request(`/tags?name=${encodeURIComponent(tagName)}`, {
+      method: 'DELETE',
+    });
+  }
 }
 
 export const api = new ApiClient();

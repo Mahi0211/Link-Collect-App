@@ -225,11 +225,12 @@ export const AddLinkModal = ({
         style={{
           width: '100%',
           maxWidth: '500px',
+          maxHeight: '90vh',
+          overflowY: 'auto',
           backgroundColor: isDark ? colors.bgSecondary : '#ffffff',
           border: `1px solid ${colors.border}`,
           borderRadius: '16px',
           boxShadow: colors.shadowLg,
-          overflow: 'hidden',
           animation: 'scaleUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards',
         }}
         onClick={(e) => e.stopPropagation()}
@@ -506,6 +507,43 @@ export const AddLinkModal = ({
                 }}
               />
             </div>
+          </div>
+
+          {/* Notes */}
+          <div>
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                fontSize: '12px',
+                fontWeight: '600',
+                color: colors.textSecondary,
+                marginBottom: '6px',
+              }}
+            >
+              <FileText size={13} />
+              <span>Notes (Optional)</span>
+            </label>
+            <textarea
+              rows={2}
+              placeholder="Personal notes, highlights, or description..."
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '9px 12px',
+                borderRadius: '10px',
+                backgroundColor: isDark ? colors.bgTertiary : '#f8fafc',
+                border: `1px solid ${colors.border}`,
+                color: colors.text,
+                fontSize: '13px',
+                outline: 'none',
+                resize: 'vertical',
+                fontFamily: 'inherit',
+                boxSizing: 'border-box',
+              }}
+            />
           </div>
 
           {/* Quick Checkboxes: Favorite, Read Later, Watched, Rewatch Worthy */}

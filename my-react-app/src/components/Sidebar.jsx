@@ -763,6 +763,49 @@ export const Sidebar = ({
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '0 6px 2px 6px',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '10.5px',
+                      fontWeight: '600',
+                      color: colors.textTertiary,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.06em',
+                    }}
+                  >
+                    Your Tags
+                  </span>
+                  {onOpenAllTags && (
+                    <button
+                      type="button"
+                      data-testid="sidebar-manage-tags-btn"
+                      onClick={() => handleItemSelect(onOpenAllTags)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        padding: '3px 6px',
+                        color: activeView === 'tags' ? colors.accent : colors.textTertiary,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        borderRadius: '5px',
+                        fontSize: '11px',
+                        fontWeight: '600',
+                        transition: 'all 0.15s ease',
+                      }}
+                      title="Open Tag Decks & Manage Tags"
+                    >
+                      Manage
+                    </button>
+                  )}
+                </div>
                 {selectedTag && (
                   <div
                     style={{

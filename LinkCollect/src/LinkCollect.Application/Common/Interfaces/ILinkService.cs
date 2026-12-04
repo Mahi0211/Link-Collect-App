@@ -30,4 +30,8 @@ public interface ILinkService
     Task<BulkActionResultDto> ExecuteBulkActionAsync(int userId, BulkLinkActionDto request, CancellationToken cancellationToken = default);
     Task<int> ImportBatchLinksAsync(int userId, List<CreateLinkDto> links, CancellationToken cancellationToken = default);
     Task<PublicCollectionDto> GetPublicCollectionAsync(string shareSlug, CancellationToken cancellationToken = default);
+
+    Task<List<TagSummaryDto>> GetUserTagsAsync(int userId, CancellationToken cancellationToken = default);
+    Task<TagRenameResultDto> RenameOrMergeTagAsync(int userId, RenameOrMergeTagDto request, CancellationToken cancellationToken = default);
+    Task<TagDeleteResultDto> DeleteTagAsync(int userId, string tagName, CancellationToken cancellationToken = default);
 }
