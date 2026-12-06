@@ -436,6 +436,43 @@ public class SecurityAndAccountApiTests : IClassFixture<LinkCollectWebApplicatio
         Assert.Single(ratingsList!);
         Assert.Equal("Crisp architecture resources!", ratingsList[0].Review);
     }
+
+    [Fact]
+    public async Task CheckDuplicateEndpoint_DetectsCanonicalAndYouTubeVariants()
+    {
+        var (client, _) = await CreateAuthenticatedUserAsync("dup_user");
+
+        var createYt = await client.PostAsJsonAsync("/api/links", new CreateLinkDto
+        {
+            Url = "https://www.youtube.com/watch?v=abc123XYZ99",
+            Title = "System Design Video"
+        });
+        Assert.Equal(HttpStatusCode.Created, createYt.StatusCode);
+
+        var createReact = await client.PostAsJsonAsync("/api/links", new CreateLinkDto
+        {
+            Url = "https://www.react.dev/learn/",
+            Title = "React Learn"
+        });
+        Assert.Equal(HttpStatusCode.Created, createReact.StatusCode);
+
+        var ytDup = await client.GetFromJsonAsync<DuplicateCheckDto>(
+            $"/api/links/check-duplicate?url={Uri.EscapeDataString("https://youtu.be/abc123XYZ99?si=abc")}");
+        Assert.NotNull(ytDup);
+        Assert.True(ytDup!.Exists);
+        Assert.Equal("Same YouTube video", ytDup.MatchReason);
+
+        var canonicalDup = await client.GetFromJsonAsync<DuplicateCheckDto>(
+            $"/api/links/check-duplicate?url={Uri.EscapeDataString("http://react.dev/learn?utm_source=hn&gclid=123#hooks")}");
+        Assert.NotNull(canonicalDup);
+        Assert.True(canonicalDup!.Exists);
+        Assert.Equal("Same canonical URL", canonicalDup.MatchReason);
+
+        var freshUrl = await client.GetFromJsonAsync<DuplicateCheckDto>(
+            $"/api/links/check-duplicate?url={Uri.EscapeDataString("https://react.dev/blog")}");
+        Assert.NotNull(freshUrl);
+        Assert.False(freshUrl!.Exists);
+    }
 }
 
 public class EnvironmentAndRateLimitApiTests

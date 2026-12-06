@@ -49,8 +49,16 @@ import { EditProfilePage } from './EditProfilePage';
 import { ChatComingSoonPage } from './ChatComingSoonPage';
 import { CollectionsPage } from './CollectionsPage';
 import { TagsPage } from './TagsPage';
+import { InsightsPage } from './InsightsPage';
 import { StarRating } from './StarRating';
-import { getDomainName, getPageTitle, detectMediaType } from '../utils/linkUtils';
+import {
+  getDomainName,
+  getPageTitle,
+  detectMediaType,
+  parseSmartSearchQuery,
+  matchesSmartSearch,
+  getSmartQuerySummaryPills
+} from '../utils/linkUtils';
 import { api } from '../utils/api';
 
 export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme, onThemeChange }) {
@@ -1259,6 +1267,9 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     }
   };
 
+  const parsedSearch = useMemo(() => parseSmartSearchQuery(searchQuery), [searchQuery]);
+  const smartSearchPills = useMemo(() => getSmartQuerySummaryPills(parsedSearch), [parsedSearch]);
+
   // Filter links based on active view, search, and tags
   const displayedLinks = useMemo(() => {
     let list = [];
@@ -1366,20 +1377,9 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
       list = list.filter((item) => (item.customTags || []).includes(selectedTag));
     }
 
-    // Step 3: Search Query across title, domain, URL, notes, and collection
+    // Step 3: Natural-Language / Keyword Search Query across intents, title, domain, URL, notes, and collection
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      list = list.filter((item) => {
-        return (
-          item.title.toLowerCase().includes(q) ||
-          item.url.toLowerCase().includes(q) ||
-          item.domain.toLowerCase().includes(q) ||
-          item.collectionName.toLowerCase().includes(q) ||
-          (item.notes && item.notes.toLowerCase().includes(q)) ||
-          (item.review && item.review.toLowerCase().includes(q)) ||
-          (item.customTags && item.customTags.some((t) => t.toLowerCase().includes(q)))
-        );
-      });
+      list = list.filter((item) => matchesSmartSearch(item, parsedSearch));
     }
 
     // Step 3.5: Health Check Filter
@@ -1419,7 +1419,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     }
 
     return sorted;
-  }, [allLinks, activeView, activeCollectionId, collections, selectedTag, searchQuery, sortOption, filters, friendLinks, activeFriendCol, healthFilter, linkStatusMap]);
+  }, [allLinks, activeView, activeCollectionId, collections, selectedTag, searchQuery, parsedSearch, sortOption, filters, friendLinks, activeFriendCol, healthFilter, linkStatusMap]);
 
   // Paginated links for Grid and List views
   const paginatedLinks = useMemo(() => {
@@ -1702,6 +1702,31 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
             onRenameOrMergeTag={handleRenameOrMergeTag}
             onDeleteTag={handleDeleteTag}
             onBack={() => setActiveView('all')}
+            theme={theme}
+          />
+        ) : activeView === 'insights' ? (
+          <InsightsPage
+            links={allLinks}
+            collections={collections}
+            onBack={() => setActiveView('all')}
+            onSelectView={(view) => {
+              setActiveView(view);
+              setSelectedTag(null);
+            }}
+            onSelectTag={(tag) => {
+              setSelectedTag(tag);
+              setFilters(INITIAL_FILTERS);
+              setActiveView('all');
+            }}
+            onSearchDomain={(domain) => {
+              setSearchInput(domain);
+              setSearchQuery(domain);
+              setActiveView('all');
+            }}
+            onFilterMediaType={(mediaType) => {
+              setFilters({ ...INITIAL_FILTERS, mediaTypes: [mediaType] });
+              setActiveView('all');
+            }}
             theme={theme}
           />
         ) : (
@@ -2211,6 +2236,44 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
               >
                 Clear all filters
               </button>
+            </div>
+          )}
+
+          {/* Smart Natural-Language Query Summary */}
+          {smartSearchPills.length > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '6px',
+                marginBottom: '16px',
+                padding: '8px 12px',
+                borderRadius: '10px',
+                backgroundColor: isDark ? 'rgba(99, 102, 241, 0.1)' : 'rgba(79, 70, 229, 0.06)',
+                border: `1px solid ${isDark ? 'rgba(99, 102, 241, 0.25)' : 'rgba(79, 70, 229, 0.18)'}`,
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11.5px', fontWeight: '700', color: colors.accent }}>
+                <Sparkles size={13} />
+                <span>Smart Query:</span>
+              </span>
+              {smartSearchPills.map((pill) => (
+                <span
+                  key={pill}
+                  style={{
+                    fontSize: '11.5px',
+                    fontWeight: '600',
+                    padding: '2px 8px',
+                    borderRadius: '6px',
+                    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#ffffff',
+                    color: colors.text,
+                    border: `1px solid ${colors.border}`,
+                  }}
+                >
+                  {pill}
+                </span>
+              ))}
             </div>
           )}
 

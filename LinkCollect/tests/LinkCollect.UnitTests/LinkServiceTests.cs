@@ -397,4 +397,50 @@ public class LinkServiceTests
         Assert.Single(clamped.Items);
         Assert.Equal("Archived", clamped.Items[0].Title);
     }
+
+    [Fact]
+    public async Task CheckDuplicateAsync_DetectsCanonicalYouTubeTrackingAndWwwVariants()
+    {
+        using var context = CreateDbContext(nameof(CheckDuplicateAsync_DetectsCanonicalYouTubeTrackingAndWwwVariants));
+        context.Collections.Add(new Collection { Id = 1, UserId = 1, Name = "Learning" });
+        context.Links.AddRange(
+            new LinkItem
+            {
+                Id = 10,
+                UserId = 1,
+                CollectionId = 1,
+                Url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL123",
+                Title = "Classic Tutorial",
+                Domain = "youtube.com"
+            },
+            new LinkItem
+            {
+                Id = 11,
+                UserId = 1,
+                CollectionId = 1,
+                Url = "https://www.react.dev/learn/",
+                Title = "React Learn",
+                Domain = "react.dev"
+            }
+        );
+        await context.SaveChangesAsync();
+
+        var service = new LinkService(context, new StubMetadataService());
+
+        var ytShortDup = await service.CheckDuplicateAsync(1, "https://youtu.be/dQw4w9WgXcQ?si=tracking123");
+        Assert.True(ytShortDup.Exists);
+        Assert.Equal("Same YouTube video", ytShortDup.MatchReason);
+        Assert.Equal("Learning", ytShortDup.CollectionName);
+
+        var ytShortsDup = await service.CheckDuplicateAsync(1, "https://youtube.com/shorts/dQw4w9WgXcQ");
+        Assert.True(ytShortsDup.Exists);
+        Assert.Equal("Same YouTube video", ytShortsDup.MatchReason);
+
+        var trackingDup = await service.CheckDuplicateAsync(1, "http://react.dev/learn?utm_source=twitter&fbclid=xyz#intro");
+        Assert.True(trackingDup.Exists);
+        Assert.Equal("Same canonical URL", trackingDup.MatchReason);
+
+        var nonDup = await service.CheckDuplicateAsync(1, "https://react.dev/reference");
+        Assert.False(nonDup.Exists);
+    }
 }

@@ -17,6 +17,7 @@ public class DuplicateCheckDto
     public bool Exists { get; set; }
     public LinkDto? Link { get; set; }
     public string? CollectionName { get; set; }
+    public string? MatchReason { get; set; }
 }
 
 public class LinkStatusDto

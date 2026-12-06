@@ -542,14 +542,44 @@ public class LinkService : ILinkService
 
         var normalized = rawUrl.Trim().TrimEnd('/');
         var altSlash = normalized + "/";
+        var canonical = CanonicalizeUrlForDuplicateCheck(rawUrl);
+        var youtubeId = canonical.YouTubeId;
+        var hasYouTubeId = !string.IsNullOrEmpty(youtubeId);
+        var youtubeLookupToken = youtubeId ?? string.Empty;
 
-        var existing = await _context.Links
+        List<string> candidateDomains = hasYouTubeId
+            ? ["youtube.com", "m.youtube.com", "youtu.be", "youtube-nocookie.com"]
+            : [canonical.Domain, $"www.{canonical.Domain}"];
+
+        var candidates = await _context.Links
             .AsNoTracking()
             .Include(l => l.Collection)
             .Include(l => l.LinkTags).ThenInclude(lt => lt.Tag)
-            .FirstOrDefaultAsync(l => l.UserId == userId && (l.Url == normalized || l.Url == altSlash), cancellationToken);
+            .Where(l => l.UserId == userId &&
+                (l.Url == normalized ||
+                 l.Url == altSlash ||
+                 candidateDomains.Contains(l.Domain.ToLower()) ||
+                 (hasYouTubeId && l.Url.Contains(youtubeLookupToken))))
+            .OrderByDescending(l => l.CreatedAt)
+            .ToListAsync(cancellationToken);
 
-        if (existing == null)
+        LinkItem? match = candidates.FirstOrDefault(l =>
+            string.Equals(l.Url.TrimEnd('/'), normalized, StringComparison.OrdinalIgnoreCase));
+        var reason = match != null ? "Exact URL match" : null;
+
+        if (match == null && !string.IsNullOrEmpty(canonical.Key))
+        {
+            match = candidates.FirstOrDefault(l =>
+                CanonicalizeUrlForDuplicateCheck(l.Url).Key == canonical.Key);
+            if (match != null)
+            {
+                reason = canonical.YouTubeId != null
+                    ? "Same YouTube video"
+                    : "Same canonical URL";
+            }
+        }
+
+        if (match == null)
         {
             return new DuplicateCheckDto { Exists = false };
         }
@@ -557,10 +587,94 @@ public class LinkService : ILinkService
         return new DuplicateCheckDto
         {
             Exists = true,
-            Link = MapToDto(existing),
-            CollectionName = existing.Collection?.Name
+            Link = MapToDto(match),
+            CollectionName = match.Collection?.Name,
+            MatchReason = reason
         };
     }
+
+    private static readonly HashSet<string> TrackingQueryParams = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid", "_hsenc", "_hsmi"
+    };
+
+    private static (string Key, string Domain, string? YouTubeId) CanonicalizeUrlForDuplicateCheck(string rawUrl)
+    {
+        if (!Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var uri))
+        {
+            return (string.Empty, string.Empty, null);
+        }
+
+        var host = uri.Host.ToLowerInvariant();
+        if (host.StartsWith("www.")) host = host[4..];
+
+        var youtubeId = TryExtractYouTubeVideoId(uri, host);
+        if (!string.IsNullOrEmpty(youtubeId))
+        {
+            return ($"youtube:{youtubeId}", host, youtubeId);
+        }
+
+        var path = uri.AbsolutePath.TrimEnd('/');
+        var queryPairs = new List<string>();
+        var rawQuery = uri.Query.TrimStart('?');
+        if (!string.IsNullOrEmpty(rawQuery))
+        {
+            foreach (var part in rawQuery.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var eqIdx = part.IndexOf('=');
+                var keyRaw = eqIdx >= 0 ? part[..eqIdx] : part;
+                var valRaw = eqIdx >= 0 ? part[(eqIdx + 1)..] : string.Empty;
+                var key = Uri.UnescapeDataString(keyRaw).ToLowerInvariant();
+                if (string.IsNullOrEmpty(key) ||
+                    key.StartsWith("utm_", StringComparison.Ordinal) ||
+                    TrackingQueryParams.Contains(key))
+                {
+                    continue;
+                }
+                var val = Uri.UnescapeDataString(valRaw);
+                queryPairs.Add($"{key}={val}");
+            }
+            queryPairs.Sort(StringComparer.Ordinal);
+        }
+
+        var queryPart = queryPairs.Count > 0 ? "?" + string.Join("&", queryPairs) : string.Empty;
+        var portPart = uri.IsDefaultPort ? string.Empty : $":{uri.Port}";
+        return ($"{host}{portPart}{path}{queryPart}", host, null);
+    }
+
+    private static string? TryExtractYouTubeVideoId(Uri uri, string normalizedHost)
+    {
+        var cleanHost = normalizedHost.StartsWith("m.") ? normalizedHost[2..] : normalizedHost;
+        if (cleanHost == "youtu.be")
+        {
+            var seg = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            return IsValidYouTubeId(seg) ? seg : null;
+        }
+
+        if (cleanHost is "youtube.com" or "youtube-nocookie.com")
+        {
+            foreach (var part in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var eqIdx = part.IndexOf('=');
+                if (eqIdx > 0 && part[..eqIdx].Equals("v", StringComparison.OrdinalIgnoreCase))
+                {
+                    var v = Uri.UnescapeDataString(part[(eqIdx + 1)..]);
+                    if (IsValidYouTubeId(v)) return v;
+                }
+            }
+
+            var segments = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length >= 2 && segments[0].ToLowerInvariant() is "shorts" or "embed" or "live" or "v")
+            {
+                return IsValidYouTubeId(segments[1]) ? segments[1] : null;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsValidYouTubeId(string? id) =>
+        !string.IsNullOrWhiteSpace(id) && id.Length == 11 && id.All(c => char.IsLetterOrDigit(c) || c == '-' || c == '_');
 
     public async Task<BulkActionResultDto> ExecuteBulkActionAsync(int userId, BulkLinkActionDto request, CancellationToken cancellationToken = default)
     {

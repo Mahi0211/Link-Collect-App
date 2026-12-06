@@ -172,7 +172,8 @@ export const detectMediaType = (url = '', title = '', tags = []) => {
   if (
     u.includes('youtube.com') || u.includes('youtu.be') || u.includes('vimeo.com') ||
     u.includes('tiktok.com') || u.includes('twitch.tv') || u.includes('/video') ||
-    u.includes('/watch') || u.includes('netflix.com') || u.includes('dailymotion.com')
+    u.includes('/watch') || u.includes('netflix.com') || u.includes('dailymotion.com') ||
+    t.includes('video tutorial') || t.includes('livestream')
   ) {
     return 'videos';
   }
@@ -374,6 +375,209 @@ export const getSuggestedTags = (url) => {
   }
 
   return tags;
+};
+
+const TOPIC_RULES = [
+  { pattern: /\b(react|nextjs|vue|svelte|frontend|css|tailwind|html|dom)\b/i, tags: ['Frontend', 'Web'] },
+  { pattern: /\b(python|pandas|numpy|pytorch|tensorflow|ml|ai|llm|machine learning)\b/i, tags: ['AI-ML', 'Python'] },
+  { pattern: /\b(javascript|typescript|node|deno|bun|vite|npm)\b/i, tags: ['JavaScript', 'WebDev'] },
+  { pattern: /\b(dotnet|csharp|aspnet|efcore|sql|postgres|mysql|database)\b/i, tags: ['Backend', 'Database'] },
+  { pattern: /\b(docker|kubernetes|aws|gcp|azure|ci\/cd|terraform|devops)\b/i, tags: ['DevOps', 'Cloud'] },
+  { pattern: /\b(security|auth|oauth|jwt|owasp|ssrf|xss|privacy|encryption)\b/i, tags: ['Security', 'Privacy'] },
+  { pattern: /\b(figma|design|typography|ui|ux|illustration|palette)\b/i, tags: ['Design', 'UI-UX'] },
+  { pattern: /\b(docs|documentation|reference|guide|manual|tutorial|course|learn)\b/i, tags: ['Docs', 'Learning'] },
+  { pattern: /\b(youtube\.com|youtu\.be|vimeo\.com|video|podcast|talk|keynote)\b/i, tags: ['Video', 'Watch'] },
+  { pattern: /\b(github\.com|gitlab\.com|stackoverflow\.com|npm|package|repo)\b/i, tags: ['Code', 'Developer'] },
+];
+
+// Privacy-first local smart tag & collection suggestion engine (runs completely in browser)
+export const getSuggestedBookmarkOrganization = (url = '', title = '', description = '', collections = []) => {
+  const combined = `${url} ${title} ${description}`.trim();
+  if (!combined) {
+    return { suggestedTags: [], suggestedCollection: null };
+  }
+
+  const tagSet = new Set();
+  for (const rule of TOPIC_RULES) {
+    if (rule.pattern.test(combined)) {
+      rule.tags.forEach((t) => tagSet.add(t));
+    }
+  }
+  if (tagSet.size === 0 && url) {
+    getSuggestedTags(url).forEach((t) => tagSet.add(t));
+  }
+
+  const suggestedTags = Array.from(tagSet).slice(0, 5);
+  const searchTokens = combined
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3);
+  suggestedTags.forEach((t) => searchTokens.push(t.toLowerCase()));
+
+  let bestCollection = null;
+  let bestScore = 0;
+
+  for (const col of collections || []) {
+    const colName = col?.collectionName || col?.name || '';
+    if (!colName) continue;
+    const colText = `${colName} ${col?.description || ''}`.toLowerCase();
+    const colWords = colText.split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+    let score = 0;
+    for (const cw of colWords) {
+      if (searchTokens.some((st) => st.includes(cw) || cw.includes(st))) {
+        score += colName.toLowerCase().includes(cw) ? 2 : 1;
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestCollection = { id: col.id, collectionName: colName, score };
+    }
+  }
+
+  return {
+    suggestedTags,
+    suggestedCollection: bestCollection,
+  };
+};
+
+const NL_STOP_WORDS = new Set([
+  'find', 'show', 'search', 'filter', 'list', 'give', 'get', 'my', 'me', 'the',
+  'all', 'saved', 'links', 'link', 'bookmarks', 'bookmark', 'resources', 'resource',
+  'about', 'on', 'of', 'with', 'for', 'from', 'in', 'to', 'a', 'an', 'that', 'are',
+  'is', 'please', 'want', 'i', 'added'
+]);
+
+// Parse natural-language search phrases locally into structured filters + content keywords
+export const parseSmartSearchQuery = (rawQuery = '') => {
+  const trimmed = String(rawQuery || '').trim();
+  if (!trimmed) {
+    return {
+      raw: '',
+      keywords: [],
+      mediaType: null,
+      favoriteOnly: false,
+      readLaterOnly: false,
+      rewatchOnly: false,
+      watchedFilter: null,
+      minRating: null,
+      dateRangeDays: null,
+      hasSmartIntents: false,
+    };
+  }
+
+  let working = trimmed.toLowerCase();
+  let mediaType = null;
+  let favoriteOnly = false;
+  let readLaterOnly = false;
+  let rewatchOnly = false;
+  let watchedFilter = null;
+  let minRating = null;
+  let dateRangeDays = null;
+  let intentCount = 0;
+
+  const consume = (regex, setter) => {
+    if (regex.test(working)) {
+      setter();
+      working = working.replace(regex, ' ');
+      intentCount += 1;
+    }
+  };
+
+  consume(/\b(top[- ]?rated|highest[- ]?rated|best rated)\b/g, () => { minRating = 4; });
+  consume(/\b(5[- ]?stars?)\b/g, () => { minRating = 5; });
+  consume(/\b(4\+?\s*stars?)\b/g, () => { minRating = 4; });
+  consume(/\b(unwatched|unread|not watched)\b/g, () => { watchedFilter = 'unwatched'; });
+  consume(/\b(watched|already watched)\b/g, () => { watchedFilter = 'watched'; });
+  consume(/\b(favorited|favorites|favorite|starred)\b/g, () => { favoriteOnly = true; });
+  consume(/\b(read[- ]?later|to read)\b/g, () => { readLaterOnly = true; });
+  consume(/\b(rewatch[- ]?worthy|rewatch)\b/g, () => { rewatchOnly = true; });
+  consume(/\b(today)\b/g, () => { dateRangeDays = 1; });
+  consume(/\b(recently|recent|this week|past week)\b/g, () => { dateRangeDays = 7; });
+  consume(/\b(this month|past month)\b/g, () => { dateRangeDays = 30; });
+  consume(/\b(videos?|youtube|clips?)\b/g, () => { mediaType = 'videos'; });
+  consume(/\b(articles?|blogs?|essays?|posts?)\b/g, () => { mediaType = 'articles'; });
+  consume(/\b(tools?|repos?|libraries|software)\b/g, () => { mediaType = 'tools'; });
+  consume(/\b(portals?|forums?|communities)\b/g, () => { mediaType = 'portals'; });
+
+  const tokens = working
+    .replace(/[^\w.\-/:+# ]+/g, ' ')
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0 && !NL_STOP_WORDS.has(t));
+
+  return {
+    raw: trimmed,
+    keywords: tokens,
+    mediaType,
+    favoriteOnly,
+    readLaterOnly,
+    rewatchOnly,
+    watchedFilter,
+    minRating,
+    dateRangeDays,
+    hasSmartIntents: intentCount > 0,
+  };
+};
+
+export const matchesSmartSearch = (item, parsedQuery) => {
+  if (!parsedQuery || (!parsedQuery.hasSmartIntents && parsedQuery.keywords.length === 0)) {
+    return true;
+  }
+
+  if (parsedQuery.mediaType) {
+    const type = detectMediaType(item.url, item.title, item.customTags);
+    if (type !== parsedQuery.mediaType) return false;
+  }
+  if (parsedQuery.favoriteOnly && !item.isFavorite) return false;
+  if (parsedQuery.readLaterOnly && !item.isReadLater) return false;
+  if (parsedQuery.rewatchOnly && !item.rewatchWorthy) return false;
+  if (parsedQuery.watchedFilter === 'unwatched' && (item.watched || (item.watchCount || 0) > 0)) return false;
+  if (parsedQuery.watchedFilter === 'watched' && !item.watched) return false;
+  if (parsedQuery.minRating && (item.rating || 0) < parsedQuery.minRating) return false;
+
+  if (parsedQuery.dateRangeDays) {
+    if (!item.createdAt) return false;
+    const cutoff = Date.now() - parsedQuery.dateRangeDays * 24 * 60 * 60 * 1000;
+    if (new Date(item.createdAt).getTime() < cutoff) return false;
+  }
+
+  if (parsedQuery.keywords.length > 0) {
+    const haystack = [
+      item.title || '',
+      item.url || '',
+      item.domain || '',
+      item.collectionName || '',
+      item.notes || '',
+      item.review || '',
+      ...(item.customTags || []),
+    ]
+      .join(' ')
+      .toLowerCase();
+
+    for (const kw of parsedQuery.keywords) {
+      if (!haystack.includes(kw)) return false;
+    }
+  }
+
+  return true;
+};
+
+export const getSmartQuerySummaryPills = (parsedQuery) => {
+  if (!parsedQuery?.hasSmartIntents) return [];
+  const pills = [];
+  if (parsedQuery.mediaType) pills.push(`Type: ${parsedQuery.mediaType}`);
+  if (parsedQuery.minRating) pills.push(`Rating: ${parsedQuery.minRating}★+`);
+  if (parsedQuery.watchedFilter) pills.push(parsedQuery.watchedFilter === 'unwatched' ? 'Unwatched' : 'Watched');
+  if (parsedQuery.favoriteOnly) pills.push('Favorites');
+  if (parsedQuery.readLaterOnly) pills.push('Read Later');
+  if (parsedQuery.rewatchOnly) pills.push('Rewatch');
+  if (parsedQuery.dateRangeDays) {
+    pills.push(parsedQuery.dateRangeDays === 1 ? 'Today' : parsedQuery.dateRangeDays === 7 ? 'Recent (7d)' : 'Past 30d');
+  }
+  if (parsedQuery.keywords.length > 0) {
+    pills.push(`Keywords: ${parsedQuery.keywords.join(', ')}`);
+  }
+  return pills;
 };
 
 /**

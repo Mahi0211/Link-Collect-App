@@ -19,7 +19,8 @@ import {
   Users,
   Globe,
   Lock,
-  MessageSquare
+  MessageSquare,
+  BarChart3
 } from 'lucide-react';
 import { themes } from '../utils/themes';
 
@@ -149,6 +150,15 @@ export const Sidebar = ({
 
   const primaryQuickView = systemViews[0];
   const bentoQuickViews = systemViews.slice(1);
+  const insightsQuickView = {
+    id: 'insights',
+    label: 'Library Insights',
+    icon: BarChart3,
+    count: collections.length,
+    hideCount: true,
+    color: '#06b6d4',
+    lightColor: isDark ? 'rgba(6, 182, 212, 0.15)' : 'rgba(8, 145, 178, 0.1)',
+  };
 
   const renderQuickViewCard = (item, isFullWidth = false) => {
     const Icon = item.icon;
@@ -228,7 +238,7 @@ export const Sidebar = ({
                 {item.label}
               </span>
             </div>
-            {countBadge}
+            {item.hideCount ? null : countBadge}
           </>
         ) : (
           <>
@@ -435,6 +445,8 @@ export const Sidebar = ({
             >
               {bentoQuickViews.map((item) => renderQuickViewCard(item, false))}
             </div>
+
+            {renderQuickViewCard(insightsQuickView, true)}
           </div>
 
           {/* Collections & Tags Segmented Switcher */}

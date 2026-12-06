@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   X,
   Plus,
@@ -17,7 +17,7 @@ import {
   FileText
 } from 'lucide-react';
 import { themes } from '../utils/themes';
-import { getDomainName, getPageTitle, getSuggestedTags, toSafeHttpUrl } from '../utils/linkUtils';
+import { getPageTitle, getSuggestedTags, getSuggestedBookmarkOrganization, toSafeHttpUrl } from '../utils/linkUtils';
 import { api } from '../utils/api';
 
 export const AddLinkModal = ({
@@ -148,6 +148,25 @@ export const AddLinkModal = ({
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     };
   }, [url, isOpen]);
+
+  const orgSuggestions = useMemo(
+    () =>
+      getSuggestedBookmarkOrganization(
+        url,
+        title || metadataPreview?.title || '',
+        notes || metadataPreview?.description || '',
+        collections
+      ),
+    [url, title, metadataPreview, notes, collections]
+  );
+
+  const availableTagSuggestions = useMemo(
+    () =>
+      orgSuggestions.suggestedTags.filter(
+        (st) => !tags.some((existing) => existing.toLowerCase() === st.toLowerCase())
+      ),
+    [orgSuggestions.suggestedTags, tags]
+  );
 
   if (!isOpen) return null;
 
@@ -293,7 +312,11 @@ export const AddLinkModal = ({
                 autoFocus
                 placeholder="https://example.com/great-article"
                 value={url}
-                onChange={(e) => setUrl(e.target.value)}
+                onChange={(e) => {
+                  setUrl(e.target.value);
+                  setDuplicateWarning(null);
+                  setMetadataPreview(null);
+                }}
                 required
                 style={{
                   width: '100%',
@@ -332,7 +355,12 @@ export const AddLinkModal = ({
               >
                 <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
                 <div>
-                  <strong>Already Saved!</strong> You already have this link in your library
+                  <strong>
+                    Already Saved{duplicateWarning.matchReason ? ` (${duplicateWarning.matchReason})` : ''}!
+                  </strong>{' '}
+                  You already have{' '}
+                  {duplicateWarning.link?.title ? `"${duplicateWarning.link.title}"` : 'this link'}{' '}
+                  saved
                   {duplicateWarning.collectionName ? ` in "${duplicateWarning.collectionName}"` : ''}.
                 </div>
               </div>
@@ -445,6 +473,28 @@ export const AddLinkModal = ({
                 );
               })}
             </select>
+            {orgSuggestions.suggestedCollection && orgSuggestions.suggestedCollection.collectionName !== selectedCollection && (
+              <div style={{ marginTop: '6px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', color: colors.textSecondary }}>
+                <Sparkles size={12} color={colors.accent} />
+                <span>Best collection match:</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCollection(orgSuggestions.suggestedCollection.collectionName)}
+                  style={{
+                    padding: '2px 8px',
+                    borderRadius: '6px',
+                    border: `1px solid ${colors.border}`,
+                    backgroundColor: colors.accentLight,
+                    color: colors.accent,
+                    fontSize: '11px',
+                    fontWeight: '600',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Use "{orgSuggestions.suggestedCollection.collectionName}"
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Tags */}
@@ -507,6 +557,33 @@ export const AddLinkModal = ({
                 }}
               />
             </div>
+            {availableTagSuggestions.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '5px', marginTop: '6px' }}>
+                <span style={{ fontSize: '11px', color: colors.textTertiary, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <Sparkles size={11} color={colors.accent} />
+                  Suggested:
+                </span>
+                {availableTagSuggestions.map((suggestedTag) => (
+                  <button
+                    key={suggestedTag}
+                    type="button"
+                    onClick={() => setTags((prev) => (prev.includes(suggestedTag) ? prev : [...prev, suggestedTag]))}
+                    style={{
+                      padding: '2px 7px',
+                      borderRadius: '5px',
+                      border: `1px solid ${colors.border}`,
+                      backgroundColor: 'transparent',
+                      color: colors.textSecondary,
+                      fontSize: '11px',
+                      fontWeight: '600',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    + #{suggestedTag}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Notes */}
