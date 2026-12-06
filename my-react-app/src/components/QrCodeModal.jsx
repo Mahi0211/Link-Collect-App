@@ -2,10 +2,13 @@ import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { X, QrCode, Copy, Check, Download } from 'lucide-react';
 import { toSafeHttpUrl } from '../utils/linkUtils';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 
 export function QrCodeModal({ isOpen, onClose, link }) {
   const [copied, setCopied] = useState(false);
   const [qrState, setQrState] = useState({ url: '', svg: '', error: '' });
+
+  useDialogA11y(isOpen, onClose);
 
   const rawTargetUrl = link?.url || link?.link || '';
   const safeTargetUrl = isOpen && link ? toSafeHttpUrl(rawTargetUrl) : null;
@@ -79,8 +82,17 @@ export function QrCodeModal({ isOpen, onClose, link }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-      <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-6 text-center space-y-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Link QR Code"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-6 text-center space-y-4"
+      >
         {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-indigo-400 font-semibold text-sm">

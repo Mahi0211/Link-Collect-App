@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { themes } from '../utils/themes';
 import { getDomainName, getFaviconUrl } from '../utils/linkUtils';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 
 export const SaveToCollectionModal = ({
   isOpen,
@@ -27,6 +28,8 @@ export const SaveToCollectionModal = ({
   const [newCollectionName, setNewCollectionName] = useState('');
   const [isPublic, setIsPublic] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+
+  useDialogA11y(isOpen && Boolean(linkItem), onClose);
 
   if (!isOpen || !linkItem) return null;
 
@@ -77,6 +80,9 @@ export const SaveToCollectionModal = ({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Save to My Collection"
         style={{
           backgroundColor: isDark ? colors.bgSecondary : '#ffffff',
           border: `1px solid ${colors.border}`,

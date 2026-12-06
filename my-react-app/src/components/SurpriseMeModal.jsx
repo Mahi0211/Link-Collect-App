@@ -9,6 +9,7 @@ import {
   resolveLinkThumbnail,
   toSafeHttpUrl
 } from '../utils/linkUtils';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import { api } from '../utils/api';
 
 export function SurpriseMeModal({
@@ -123,6 +124,8 @@ export function SurpriseMeModal({
     }
   }, [imgSrc]);
 
+  useDialogA11y(isOpen, onClose);
+
   if (!isOpen) return null;
 
   return (
@@ -131,6 +134,9 @@ export function SurpriseMeModal({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Surprise Me"
         className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl p-6 text-center space-y-5"
         onClick={(e) => e.stopPropagation()}
       >

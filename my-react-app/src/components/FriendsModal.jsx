@@ -20,6 +20,7 @@ import {
 import { themes } from '../utils/themes';
 import { api } from '../utils/api';
 import { getFaviconUrl, toSafeHttpUrl } from '../utils/linkUtils';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 
 export const FriendsModal = ({
   isOpen,
@@ -78,6 +79,8 @@ export const FriendsModal = ({
       loadData();
     }
   }, [isOpen, loadData]);
+
+  useDialogA11y(isOpen, onClose);
 
   // Live search debouncing
   useEffect(() => {
@@ -183,6 +186,9 @@ export const FriendsModal = ({
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Friends and Social Sharing"
         style={{
           width: '100%',
           maxWidth: '540px',

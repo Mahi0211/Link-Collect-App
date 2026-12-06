@@ -1,6 +1,15 @@
 import React, { useState, useRef } from 'react';
 import { X, Upload, Download, FileText, CheckCircle2, AlertCircle, Loader2, FolderTree, ArrowRight } from 'lucide-react';
-import { parseNetscapeBookmarks, parseCsvBookmarks, exportToNetscapeHtml, exportToCsv, triggerFileDownload } from '../utils/bookmarkParser';
+import {
+  parseNetscapeBookmarks,
+  parseCsvBookmarks,
+  parseJsonBackup,
+  exportToNetscapeHtml,
+  exportToCsv,
+  exportToBackupJson,
+  triggerFileDownload
+} from '../utils/bookmarkParser';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import { api } from '../utils/api';
 
 export function ImportExportModal({ isOpen, onClose, currentLinks = [], collections = [], theme = 'dark', onImportComplete, onNotify }) {
@@ -13,6 +22,8 @@ export function ImportExportModal({ isOpen, onClose, currentLinks = [], collecti
   const [importTarget, setImportTarget] = useState('auto'); // 'auto' (use folders) or specific collectionId
   const fileInputRef = useRef(null);
   const isDark = theme === 'dark';
+
+  useDialogA11y(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -33,26 +44,7 @@ export function ImportExportModal({ isOpen, onClose, currentLinks = [], collecti
       } else if (lowerName.endsWith('.csv')) {
         result = parseCsvBookmarks(text);
       } else if (lowerName.endsWith('.json')) {
-        const json = JSON.parse(text);
-        if (Array.isArray(json)) {
-          result = { links: json };
-        } else if (json.collections && Array.isArray(json.collections)) {
-          const flat = [];
-          json.collections.forEach(c => {
-            (c.links || []).forEach(l => {
-              flat.push({
-                url: typeof l === 'string' ? l : l.url || l.link,
-                title: l.title || '',
-                collectionName: c.collectionName || c.name || 'Imported',
-                thumbnailUrl: l.thumbnailUrl || l.image || undefined,
-                customTags: l.customTags || []
-              });
-            });
-          });
-          result = { links: flat };
-        } else if (json.links && Array.isArray(json.links)) {
-          result = { links: json.links };
-        }
+        result = parseJsonBackup(text);
       } else {
         throw new Error('Unsupported file format. Please upload an HTML bookmark file, CSV, or JSON.');
       }
@@ -98,7 +90,16 @@ export function ImportExportModal({ isOpen, onClose, currentLinks = [], collecti
         collectionName: importTarget === 'auto' ? (l.collectionName || 'Imported Bookmarks') : undefined,
         collectionId: importTarget !== 'auto' ? parseInt(importTarget, 10) : undefined,
         customTags: l.customTags || ['Imported'],
-        notes: l.notes || ''
+        notes: l.notes || '',
+        rating: l.rating || 0,
+        review: l.review || '',
+        isFavorite: Boolean(l.isFavorite),
+        isReadLater: Boolean(l.isReadLater),
+        isArchived: Boolean(l.isArchived),
+        isPublic: typeof l.isPublic === 'boolean' ? l.isPublic : undefined,
+        watched: Boolean(l.watched),
+        watchCount: Number(l.watchCount) || 0,
+        rewatchWorthy: Boolean(l.rewatchWorthy)
       }));
 
       const res = await api.batchImportLinks(payload);
@@ -123,15 +124,22 @@ export function ImportExportModal({ isOpen, onClose, currentLinks = [], collecti
       triggerFileDownload(csv, `LinkCollect-Export-${timestamp}.csv`, 'text/csv;charset=utf-8');
       onNotify?.('Exported CSV spreadsheet!', 'success');
     } else if (format === 'json') {
-      const json = JSON.stringify(currentLinks, null, 2);
+      const json = exportToBackupJson(currentLinks, collections);
       triggerFileDownload(json, `LinkCollect-Backup-${timestamp}.json`, 'application/json;charset=utf-8');
-      onNotify?.('Exported JSON backup!', 'success');
+      onNotify?.('Exported lossless JSON backup!', 'success');
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
+      onClick={onClose}
+    >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Import and Export Bookmarks"
+        onClick={(e) => e.stopPropagation()}
         className={`w-full max-w-xl border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] ${
           isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
         }`}
@@ -158,6 +166,7 @@ export function ImportExportModal({ isOpen, onClose, currentLinks = [], collecti
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close import and export modal"
             className={`p-1.5 rounded-lg transition-colors ${
               isDark ? 'text-slate-400 hover:text-white hover:bg-slate-800' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
             }`}

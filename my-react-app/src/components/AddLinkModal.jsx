@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { themes } from '../utils/themes';
 import { getPageTitle, getSuggestedTags, getSuggestedBookmarkOrganization, toSafeHttpUrl } from '../utils/linkUtils';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import { api } from '../utils/api';
 
 export const AddLinkModal = ({
@@ -168,6 +169,8 @@ export const AddLinkModal = ({
     [orgSuggestions.suggestedTags, tags]
   );
 
+  useDialogA11y(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const handleAddTag = (e) => {
@@ -241,6 +244,9 @@ export const AddLinkModal = ({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Save New Link"
         style={{
           width: '100%',
           maxWidth: '500px',

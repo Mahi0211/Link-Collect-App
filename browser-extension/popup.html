@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LinkCollect Quick Save</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup-shell">
+    <header class="popup-header">
+      <div class="brand-row">
+        <div class="brand-logo" aria-hidden="true">LC</div>
+        <div>
+          <h1 class="brand-title">LinkCollect</h1>
+          <p class="brand-subtitle" id="userSubtitle">Not signed in</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="openWorkspaceBtn" class="icon-btn" title="Open LinkCollect App" aria-label="Open LinkCollect App">
+          Open App
+        </button>
+        <button type="button" id="logoutBtn" class="icon-btn hidden" title="Sign Out" aria-label="Sign Out">
+          Sign Out
+        </button>
+      </div>
+    </header>
+
+    <!-- Status / Toast Banner -->
+    <div id="statusBanner" class="status-banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- Unauthenticated Panel -->
+    <section id="authSection" class="panel">
+      <form id="loginForm" class="stack">
+        <div class="field">
+          <label for="apiUrlInput">LinkCollect Server URL</label>
+          <input id="apiUrlInput" type="url" required placeholder="http://localhost:5070/api" />
+        </div>
+        <div class="field">
+          <label for="identifierInput">Email or Username</label>
+          <input id="identifierInput" type="text" required autocomplete="username" placeholder="you@example.com or @username" />
+        </div>
+        <div class="field">
+          <label for="passwordInput">Password</label>
+          <input id="passwordInput" type="password" required autocomplete="current-password" placeholder="Password" />
+        </div>
+        <button type="submit" id="loginSubmitBtn" class="primary-btn">Sign In</button>
+      </form>
+    </section>
+
+    <!-- Authenticated Quick-Save Panel -->
+    <section id="saveSection" class="panel hidden">
+      <div id="duplicateBanner" class="duplicate-banner hidden" role="alert"></div>
+
+      <form id="saveLinkForm" class="stack">
+        <div class="field">
+          <label for="urlInput">Page URL</label>
+          <input id="urlInput" type="url" required placeholder="https://example.com" />
+        </div>
+
+        <div class="field">
+          <label for="titleInput">Title</label>
+          <input id="titleInput" type="text" placeholder="Descriptive title..." />
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label for="collectionSelect">Collection</label>
+            <select id="collectionSelect">
+              <option value="">Uncategorized</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tagsInput">Tags (comma-separated)</label>
+            <input id="tagsInput" type="text" placeholder="react, docs, video" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="notesInput">Notes</label>
+          <textarea id="notesInput" rows="2" placeholder="Optional personal notes..."></textarea>
+        </div>
+
+        <div class="toggles-row">
+          <label class="checkbox-pill">
+            <input type="checkbox" id="favoriteCheck" />
+            <span>Favorite</span>
+          </label>
+          <label class="checkbox-pill">
+            <input type="checkbox" id="readLaterCheck" />
+            <span>Read Later</span>
+          </label>
+          <label class="checkbox-pill">
+            <input type="checkbox" id="publicCheck" />
+            <span>Public</span>
+          </label>
+        </div>
+
+        <button type="submit" id="saveSubmitBtn" class="primary-btn">Save Link</button>
+      </form>
+    </section>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

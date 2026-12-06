@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, BookmarkPlus, Copy, Check, Sparkles, HelpCircle } from 'lucide-react';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 
 export function BookmarkletModal({ isOpen, onClose }) {
   const [copied, setCopied] = useState(false);
@@ -21,12 +22,23 @@ export function BookmarkletModal({ isOpen, onClose }) {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  useDialogA11y(isOpen, onClose);
+
   // Conditional return must always be after all hooks
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden p-6 space-y-5">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="1-Click Browser Bookmarklet"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden p-6 space-y-5"
+      >
         {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5 text-indigo-400 font-bold text-base">
@@ -37,6 +49,7 @@ export function BookmarkletModal({ isOpen, onClose }) {
           </div>
           <button
             onClick={onClose}
+            aria-label="Close bookmarklet modal"
             className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />

@@ -124,6 +124,100 @@ export function parseCsvBookmarks(csvContent) {
   return { links };
 }
 
+function normalizeImportedLink(rawLink, fallbackCollection = 'Imported Bookmarks') {
+  if (!rawLink) return null;
+  const candidate = typeof rawLink === 'string' ? rawLink : (rawLink.url || rawLink.link);
+  const url = toSafeHttpUrl(candidate);
+  if (!url) return null;
+
+  return {
+    url,
+    title: typeof rawLink.title === 'string' ? rawLink.title : '',
+    collectionName: rawLink.collectionName || fallbackCollection,
+    thumbnailUrl: toSafeHttpUrl(rawLink.thumbnailUrl || rawLink.image) || undefined,
+    customTags: Array.isArray(rawLink.customTags) ? rawLink.customTags : [],
+    notes: typeof rawLink.notes === 'string' ? rawLink.notes : '',
+    rating: Math.min(5, Math.max(0, Number(rawLink.rating) || 0)),
+    review: typeof rawLink.review === 'string' ? rawLink.review : '',
+    isFavorite: Boolean(rawLink.isFavorite),
+    isReadLater: Boolean(rawLink.isReadLater),
+    isArchived: Boolean(rawLink.isArchived),
+    isPublic: typeof rawLink.isPublic === 'boolean' ? rawLink.isPublic : undefined,
+    watched: Boolean(rawLink.watched),
+    watchCount: Math.max(0, Number(rawLink.watchCount) || 0),
+    rewatchWorthy: Boolean(rawLink.rewatchWorthy),
+  };
+}
+
+// Parse LinkCollect JSON backup formats (v1 envelope, array, or collection-grouped objects)
+export function parseJsonBackup(jsonText) {
+  const json = JSON.parse(jsonText);
+  const links = [];
+  const collectionNames = new Set();
+
+  if (Array.isArray(json)) {
+    json.forEach((item) => {
+      const normalized = normalizeImportedLink(item);
+      if (normalized) {
+        links.push(normalized);
+        if (normalized.collectionName) collectionNames.add(normalized.collectionName);
+      }
+    });
+  } else if (json && Array.isArray(json.links)) {
+    json.links.forEach((item) => {
+      const normalized = normalizeImportedLink(item);
+      if (normalized) {
+        links.push(normalized);
+        if (normalized.collectionName) collectionNames.add(normalized.collectionName);
+      }
+    });
+    if (Array.isArray(json.collections)) {
+      json.collections.forEach((c) => {
+        const cName = c?.collectionName || c?.name;
+        if (cName) collectionNames.add(cName);
+      });
+    }
+  } else if (json && Array.isArray(json.collections)) {
+    json.collections.forEach((c) => {
+      const colName = c?.collectionName || c?.name || 'Imported';
+      collectionNames.add(colName);
+      (c?.links || []).forEach((item) => {
+        const normalized = normalizeImportedLink(item, colName);
+        if (normalized) links.push(normalized);
+      });
+    });
+  }
+
+  return {
+    links,
+    collections: Array.from(collectionNames),
+  };
+}
+
+// Export full lossless LinkCollect JSON backup envelope
+export function exportToBackupJson(links = [], collections = []) {
+  const safeLinks = (links || [])
+    .map((l) => normalizeImportedLink(l, l?.collectionName || ''))
+    .filter(Boolean)
+    .map((l, idx) => ({
+      ...l,
+      createdAt: links[idx]?.createdAt || undefined,
+    }));
+
+  const backup = {
+    schemaVersion: 'linkcollect-backup-v1',
+    exportedAt: new Date().toISOString(),
+    collections: (collections || []).map((c) => ({
+      collectionName: c.collectionName || c.name || 'Collection',
+      description: c.description || '',
+      isPublic: Boolean(c.isPublic),
+    })),
+    links: safeLinks,
+  };
+
+  return JSON.stringify(backup, null, 2);
+}
+
 // Generate standard Netscape Bookmark HTML
 export function exportToNetscapeHtml(links, collectionName = 'LinkCollect Bookmarks') {
   const grouped = {};
