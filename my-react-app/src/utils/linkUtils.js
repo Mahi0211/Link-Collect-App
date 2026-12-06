@@ -1,11 +1,117 @@
 // Enhanced Link and Metadata Utilities
 
+const DOMAIN_BRAND_STYLES = {
+  'github.com': {
+    gradient: 'linear-gradient(135deg, #181717 0%, #2b3137 100%)',
+    badge: 'GitHub',
+    accent: '#2b3137',
+    accentEnd: '#181717'
+  },
+  'figma.com': {
+    gradient: 'linear-gradient(135deg, #0acf83 0%, #a259ff 50%, #f24e1e 100%)',
+    badge: 'Figma',
+    accent: '#a259ff',
+    accentEnd: '#f24e1e'
+  },
+  'twitter.com': {
+    gradient: 'linear-gradient(135deg, #1da1f2 0%, #0d8ddb 100%)',
+    badge: 'X / Twitter',
+    accent: '#1da1f2',
+    accentEnd: '#0d8ddb'
+  },
+  'x.com': {
+    gradient: 'linear-gradient(135deg, #000000 0%, #202020 100%)',
+    badge: 'X',
+    accent: '#111827',
+    accentEnd: '#374151'
+  },
+  'dribbble.com': {
+    gradient: 'linear-gradient(135deg, #ea4c89 0%, #ff76ac 100%)',
+    badge: 'Dribbble',
+    accent: '#ea4c89',
+    accentEnd: '#c026d3'
+  },
+  'notion.so': {
+    gradient: 'linear-gradient(135deg, #2f3437 0%, #3f4448 100%)',
+    badge: 'Notion',
+    accent: '#2f3437',
+    accentEnd: '#4b5563'
+  },
+  'linear.app': {
+    gradient: 'linear-gradient(135deg, #5e6ad2 0%, #26293b 100%)',
+    badge: 'Linear',
+    accent: '#5e6ad2',
+    accentEnd: '#26293b'
+  },
+  'stripe.com': {
+    gradient: 'linear-gradient(135deg, #635bff 0%, #00d4ff 100%)',
+    badge: 'Stripe',
+    accent: '#635bff',
+    accentEnd: '#4f46e5'
+  },
+  'react.dev': {
+    gradient: 'linear-gradient(135deg, #087ea4 0%, #149eca 100%)',
+    badge: 'React',
+    accent: '#087ea4',
+    accentEnd: '#149eca'
+  },
+  'tailwindcss.com': {
+    gradient: 'linear-gradient(135deg, #0f172a 0%, #06b6d4 100%)',
+    badge: 'Tailwind',
+    accent: '#0891b2',
+    accentEnd: '#0f172a'
+  }
+};
+
+const getDomainBrandStyle = (domain, hasYouTube = false) => {
+  if (hasYouTube) {
+    return {
+      badge: 'YouTube',
+      accent: '#dc2626',
+      accentEnd: '#991b1b',
+      gradient: 'linear-gradient(135deg, #18181b 0%, #dc2626 100%)'
+    };
+  }
+
+  for (const [key, preset] of Object.entries(DOMAIN_BRAND_STYLES)) {
+    if (domain.includes(key)) {
+      return preset;
+    }
+  }
+
+  let hash = 0;
+  for (let i = 0; i < domain.length; i++) {
+    hash = domain.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const hue1 = Math.abs(hash % 360);
+  const hue2 = (hue1 + 45) % 360;
+  return {
+    gradient: `linear-gradient(135deg, hsl(${hue1}, 70%, 45%) 0%, hsl(${hue2}, 80%, 25%) 100%)`,
+    badge: domain.split('.')[0].toUpperCase(),
+    accent: `hsl(${hue1}, 70%, 42%)`,
+    accentEnd: `hsl(${hue2}, 76%, 28%)`
+  };
+};
+
+// Privacy-preserving local monogram SVG data URI (never leaks bookmarked domains to third parties)
 export const getFaviconUrl = (url) => {
   const safeUrl = toSafeHttpUrl(url);
   if (!safeUrl) return null;
   try {
-    const domain = new URL(safeUrl).hostname;
-    return domain ? `https://www.google.com/s2/favicons?sz=128&domain=${domain}` : null;
+    const cleanDomain = new URL(safeUrl).hostname.replace(/^www\./, '').toLowerCase();
+    if (!cleanDomain) return null;
+
+    const style = getDomainBrandStyle(
+      cleanDomain,
+      cleanDomain.includes('youtube.com') || cleanDomain.includes('youtu.be')
+    );
+    const letterMatch = cleanDomain.toUpperCase().match(/[A-Z0-9]/);
+    const initial = letterMatch ? letterMatch[0] : 'L';
+    const c1 = style.accent || '#4f46e5';
+    const c2 = style.accentEnd || '#7c3aed';
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="34" font-weight="700">${initial}</text></svg>`;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   } catch {
     return null;
   }
@@ -186,16 +292,13 @@ export const resolveLinkThumbnail = (url, scrapeFn) => {
   return pending;
 };
 
-// Generate preview using saved OpenGraph/custom thumbnail first, then YouTube or live screenshot fallback
+// Generate preview using saved OpenGraph/custom thumbnail first, then YouTube thumbnail, else local brand gradient (no third-party screenshot leakage)
 export const getLinkPreviewData = (url, savedThumbnailUrl = null) => {
-  const customThumbnail =
-    typeof savedThumbnailUrl === 'string' && savedThumbnailUrl.trim().length > 0
-      ? savedThumbnailUrl.trim()
-      : null;
+  const safeCustomThumbnail = toSafeHttpUrl(savedThumbnailUrl);
 
   try {
     const urlObj = new URL(url);
-    const domain = urlObj.hostname.toLowerCase();
+    const domain = urlObj.hostname.replace(/^www\./, '').toLowerCase();
 
     // 1. YouTube video thumbnail (supports /watch?v=, youtu.be/, /shorts/, /embed/, /live/)
     const youtubeVideoId = extractYouTubeVideoId(url);
@@ -203,100 +306,13 @@ export const getLinkPreviewData = (url, savedThumbnailUrl = null) => {
       ? `https://img.youtube.com/vi/${youtubeVideoId}/mqdefault.jpg`
       : null;
 
-    // 2. High-speed Live Webpage Screenshot Thumbnail (WordPress mshots API)
-    const cleanUrl = urlObj.origin + urlObj.pathname;
-    const screenshotUrl = `https://s0.wp.com/mshots/v1/${encodeURIComponent(cleanUrl)}?w=600&h=340`;
+    const matchedStyle = getDomainBrandStyle(domain, Boolean(youtubeThumbnail));
 
-    // Curated brand presets for fallback or enhancement
-    const presets = {
-      'github.com': {
-        gradient: 'linear-gradient(135deg, #181717 0%, #2b3137 100%)',
-        badge: 'GitHub',
-        accent: '#2b3137'
-      },
-      'figma.com': {
-        gradient: 'linear-gradient(135deg, #0acf83 0%, #a259ff 50%, #f24e1e 100%)',
-        badge: 'Figma',
-        accent: '#a259ff'
-      },
-      'twitter.com': {
-        gradient: 'linear-gradient(135deg, #1da1f2 0%, #0d8ddb 100%)',
-        badge: 'X / Twitter',
-        accent: '#1da1f2'
-      },
-      'x.com': {
-        gradient: 'linear-gradient(135deg, #000000 0%, #202020 100%)',
-        badge: 'X',
-        accent: '#000000'
-      },
-      'dribbble.com': {
-        gradient: 'linear-gradient(135deg, #ea4c89 0%, #ff76ac 100%)',
-        badge: 'Dribbble',
-        accent: '#ea4c89'
-      },
-      'notion.so': {
-        gradient: 'linear-gradient(135deg, #2f3437 0%, #3f4448 100%)',
-        badge: 'Notion',
-        accent: '#2f3437'
-      },
-      'linear.app': {
-        gradient: 'linear-gradient(135deg, #5e6ad2 0%, #26293b 100%)',
-        badge: 'Linear',
-        accent: '#5e6ad2'
-      },
-      'stripe.com': {
-        gradient: 'linear-gradient(135deg, #635bff 0%, #00d4ff 100%)',
-        badge: 'Stripe',
-        accent: '#635bff'
-      },
-      'react.dev': {
-        gradient: 'linear-gradient(135deg, #087ea4 0%, #149eca 100%)',
-        badge: 'React',
-        accent: '#149eca'
-      },
-      'tailwindcss.com': {
-        gradient: 'linear-gradient(135deg, #0f172a 0%, #06b6d4 100%)',
-        badge: 'Tailwind',
-        accent: '#06b6d4'
-      }
-    };
-
-    let matchedStyle = null;
-    if (youtubeThumbnail) {
-      matchedStyle = {
-        badge: 'YouTube',
-        accent: '#ff0000',
-        gradient: 'linear-gradient(135deg, #18181b 0%, #dc2626 100%)'
-      };
-    } else {
-      for (const [key, preset] of Object.entries(presets)) {
-        if (domain.includes(key)) {
-          matchedStyle = preset;
-          break;
-        }
-      }
-    }
-
-    if (!matchedStyle) {
-      // Default elegant gradient fallback based on domain hash
-      let hash = 0;
-      for (let i = 0; i < domain.length; i++) {
-        hash = domain.charCodeAt(i) + ((hash << 5) - hash);
-      }
-      const hue1 = Math.abs(hash % 360);
-      const hue2 = (hue1 + 45) % 360;
-      matchedStyle = {
-        gradient: `linear-gradient(135deg, hsl(${hue1}, 70%, 45%) 0%, hsl(${hue2}, 80%, 25%) 100%)`,
-        badge: domain.split('.')[0].toUpperCase(),
-        accent: `hsl(${hue1}, 70%, 45%)`
-      };
-    }
-
-    if (customThumbnail) {
+    if (safeCustomThumbnail) {
       return {
         type: 'image',
-        thumbnailUrl: customThumbnail,
-        fallbackThumbnailUrl: youtubeThumbnail || screenshotUrl,
+        thumbnailUrl: safeCustomThumbnail,
+        fallbackThumbnailUrl: youtubeThumbnail || null,
         isCustomThumbnail: true,
         gradient: matchedStyle.gradient,
         badge: matchedStyle.badge,
@@ -317,8 +333,8 @@ export const getLinkPreviewData = (url, savedThumbnailUrl = null) => {
     }
 
     return {
-      type: 'screenshot',
-      thumbnailUrl: screenshotUrl,
+      type: 'gradient',
+      thumbnailUrl: null,
       fallbackThumbnailUrl: null,
       isCustomThumbnail: false,
       gradient: matchedStyle.gradient,
@@ -327,10 +343,10 @@ export const getLinkPreviewData = (url, savedThumbnailUrl = null) => {
     };
   } catch {
     return {
-      type: customThumbnail ? 'image' : 'screenshot',
-      thumbnailUrl: customThumbnail,
+      type: safeCustomThumbnail ? 'image' : 'gradient',
+      thumbnailUrl: safeCustomThumbnail,
       fallbackThumbnailUrl: null,
-      isCustomThumbnail: Boolean(customThumbnail),
+      isCustomThumbnail: Boolean(safeCustomThumbnail),
       gradient: 'linear-gradient(135deg, #4f46e5 0%, #9333ea 100%)',
       badge: 'LINK',
       accent: '#4f46e5'

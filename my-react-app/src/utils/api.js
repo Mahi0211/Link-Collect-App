@@ -256,17 +256,30 @@ class ApiClient {
     return await this.request(`/social/feed?limit=${limit}`);
   }
 
-  // Links Endpoints
-  async getLinks(params = {}) {
+  _buildLinkFilterParams(params = {}, includePaging = false) {
     const query = new URLSearchParams();
     if (params.collectionId !== undefined && params.collectionId !== null) query.append('collectionId', params.collectionId);
     if (params.view) query.append('view', params.view);
     if (params.tag) query.append('tag', params.tag);
     if (params.search) query.append('search', params.search);
     if (params.sort) query.append('sort', params.sort);
+    if (includePaging) {
+      if (params.page !== undefined && params.page !== null) query.append('page', params.page);
+      if (params.pageSize !== undefined && params.pageSize !== null) query.append('pageSize', params.pageSize);
+    }
+    return query.toString();
+  }
 
-    const queryString = query.toString();
+  // Links Endpoints
+  async getLinks(params = {}) {
+    const queryString = this._buildLinkFilterParams(params, false);
     const endpoint = queryString ? `/links?${queryString}` : '/links';
+    return await this.request(endpoint);
+  }
+
+  async getPagedLinks(params = {}) {
+    const queryString = this._buildLinkFilterParams(params, true);
+    const endpoint = queryString ? `/links/paged?${queryString}` : '/links/paged';
     return await this.request(endpoint);
   }
 

@@ -1,35 +1,81 @@
-import React, { useState } from 'react';
-import { X, QrCode, Copy, Check, ExternalLink, Download } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
+import { X, QrCode, Copy, Check, Download } from 'lucide-react';
+import { toSafeHttpUrl } from '../utils/linkUtils';
 
 export function QrCodeModal({ isOpen, onClose, link }) {
   const [copied, setCopied] = useState(false);
+  const [qrState, setQrState] = useState({ url: '', svg: '', error: '' });
+
+  const rawTargetUrl = link?.url || link?.link || '';
+  const safeTargetUrl = isOpen && link ? toSafeHttpUrl(rawTargetUrl) : null;
+
+  useEffect(() => {
+    if (!safeTargetUrl) return undefined;
+    let active = true;
+
+    QRCode.toString(safeTargetUrl, {
+      type: 'svg',
+      margin: 2,
+      width: 256,
+      errorCorrectionLevel: 'M',
+      color: {
+        dark: '#0f172a',
+        light: '#ffffff',
+      },
+    })
+      .then((svg) => {
+        if (active) {
+          setQrState({ url: safeTargetUrl, svg, error: '' });
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setQrState({
+            url: safeTargetUrl,
+            svg: '',
+            error: 'Unable to generate local QR code for this URL.',
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [safeTargetUrl]);
 
   if (!isOpen || !link) return null;
 
-  const targetUrl = link.url || link.link || '';
-  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=15&format=svg&data=${encodeURIComponent(targetUrl)}`;
+  const isCurrent = qrState.url === safeTargetUrl;
+  const activeSvg = safeTargetUrl && isCurrent ? qrState.svg : '';
+  const qrDataUri = activeSvg
+    ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(activeSvg)}`
+    : '';
+  const qrError = !safeTargetUrl
+    ? 'Only valid HTTP or HTTPS URLs can be encoded into a QR code.'
+    : isCurrent
+      ? qrState.error
+      : '';
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(targetUrl);
+    const valueToCopy = safeTargetUrl || rawTargetUrl;
+    if (!valueToCopy) return;
+    navigator.clipboard.writeText(valueToCopy);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleDownload = async () => {
-    try {
-      const response = await fetch(qrImageUrl);
-      const blob = await response.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = `QRCode-${(link.title || 'link').replace(/[^a-zA-Z0-9]/g, '_')}.svg`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(blobUrl);
-    } catch {
-      window.open(qrImageUrl, '_blank', 'noopener,noreferrer');
-    }
+  const handleDownload = () => {
+    if (!activeSvg) return;
+    const blob = new Blob([activeSvg], { type: 'image/svg+xml;charset=utf-8' });
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = `QRCode-${(link.title || 'link').replace(/[^a-zA-Z0-9]/g, '_')}.svg`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(blobUrl);
   };
 
   return (
@@ -42,32 +88,41 @@ export function QrCodeModal({ isOpen, onClose, link }) {
             <span>Scan to Open on Mobile</span>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close QR modal"
             className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* QR Code Container */}
+        {/* QR Code Container (100% locally generated SVG - zero external requests) */}
         <div className="p-4 bg-white rounded-2xl shadow-inner flex items-center justify-center mx-auto w-64 h-64 border border-slate-200">
-          <img
-            src={qrImageUrl}
-            alt="Link QR Code"
-            className="w-full h-full object-contain"
-            loading="eager"
-          />
+          {qrDataUri ? (
+            <img
+              src={qrDataUri}
+              alt="Local Link QR Code"
+              className="w-full h-full object-contain"
+              loading="eager"
+            />
+          ) : qrError ? (
+            <p className="text-xs text-red-600 font-medium px-3">{qrError}</p>
+          ) : (
+            <p className="text-xs text-slate-500 font-medium">Generating QR code...</p>
+          )}
         </div>
 
         {/* Link Info */}
         <div className="space-y-1">
           <h3 className="text-sm font-bold text-white line-clamp-1">{link.title || 'Saved Link'}</h3>
-          <p className="text-xs text-slate-400 line-clamp-1 break-all">{targetUrl}</p>
+          <p className="text-xs text-slate-400 line-clamp-1 break-all">{safeTargetUrl || rawTargetUrl}</p>
         </div>
 
         {/* Actions */}
         <div className="flex items-center justify-center gap-2 pt-2">
           <button
+            type="button"
             onClick={handleCopy}
             className="flex-1 py-2 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors border border-slate-700"
           >
@@ -76,8 +131,10 @@ export function QrCodeModal({ isOpen, onClose, link }) {
           </button>
 
           <button
+            type="button"
             onClick={handleDownload}
-            className="flex-1 py-2 px-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-lg shadow-indigo-600/30"
+            disabled={!activeSvg}
+            className="flex-1 py-2 px-3 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-lg shadow-indigo-600/30"
           >
             <Download className="w-3.5 h-3.5" />
             Download SVG

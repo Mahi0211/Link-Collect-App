@@ -290,6 +290,60 @@ public class SecurityAndAccountApiTests : IClassFixture<LinkCollectWebApplicatio
         Assert.NotNull(refreshedLinkA);
         Assert.Empty(refreshedLinkA.CustomTags);
     }
+
+    [Fact]
+    public async Task PagedLinksEndpoint_PaginatesAndPreservesLegacyLinksList()
+    {
+        var (client, _) = await CreateAuthenticatedUserAsync("paged_user");
+
+        var titles = new[] { "Delta Item", "Alpha Item", "Charlie Item", "Bravo Item" };
+        foreach (var title in titles)
+        {
+            var createRes = await client.PostAsJsonAsync("/api/links", new CreateLinkDto
+            {
+                Url = $"https://{title.Split(' ')[0].ToLowerInvariant()}.example.com",
+                Title = title
+            });
+            Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        }
+
+        // Archived link should not appear in default "all" view
+        var archivedRes = await client.PostAsJsonAsync("/api/links", new CreateLinkDto
+        {
+            Url = "https://archived.example.com",
+            Title = "Zed Archived",
+            IsArchived = true
+        });
+        Assert.Equal(HttpStatusCode.Created, archivedRes.StatusCode);
+
+        var page1 = await client.GetFromJsonAsync<PagedResult<LinkDto>>("/api/links/paged?page=1&pageSize=2&sort=alphabetical");
+        Assert.NotNull(page1);
+        Assert.Equal(4, page1!.TotalCount);
+        Assert.Equal(2, page1.TotalPages);
+        Assert.Equal(1, page1.Page);
+        Assert.Equal(2, page1.PageSize);
+        Assert.False(page1.HasPreviousPage);
+        Assert.True(page1.HasNextPage);
+        Assert.Equal(new[] { "Alpha Item", "Bravo Item" }, page1.Items.Select(l => l.Title).ToArray());
+
+        var page2 = await client.GetFromJsonAsync<PagedResult<LinkDto>>("/api/links/paged?page=2&pageSize=2&sort=alphabetical");
+        Assert.NotNull(page2);
+        Assert.True(page2!.HasPreviousPage);
+        Assert.False(page2.HasNextPage);
+        Assert.Equal(new[] { "Charlie Item", "Delta Item" }, page2.Items.Select(l => l.Title).ToArray());
+
+        // Clamping check
+        var clamped = await client.GetFromJsonAsync<PagedResult<LinkDto>>("/api/links/paged?page=0&pageSize=999");
+        Assert.NotNull(clamped);
+        Assert.Equal(1, clamped!.Page);
+        Assert.Equal(100, clamped.PageSize);
+        Assert.Equal(4, clamped.Items.Count);
+
+        // Legacy endpoint remains backwards-compatible List<LinkDto>
+        var legacyList = await client.GetFromJsonAsync<List<LinkDto>>("/api/links");
+        Assert.NotNull(legacyList);
+        Assert.Equal(4, legacyList!.Count);
+    }
 }
 
 public class EnvironmentAndRateLimitApiTests

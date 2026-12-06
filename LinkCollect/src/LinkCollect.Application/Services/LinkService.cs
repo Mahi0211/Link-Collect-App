@@ -26,11 +26,58 @@ public class LinkService : ILinkService
         string? sort = null,
         CancellationToken cancellationToken = default)
     {
+        var filteredQuery = BuildFilteredLinksQuery(userId, collectionId, view, tag, search);
+        var items = await ApplyIncludesAndSorting(filteredQuery, sort).ToListAsync(cancellationToken);
+
+        return items.Select(MapToDto).ToList();
+    }
+
+    public async Task<PagedResult<LinkDto>> GetUserLinksPagedAsync(
+        int userId,
+        int? collectionId = null,
+        string? view = null,
+        string? tag = null,
+        string? search = null,
+        string? sort = null,
+        int page = 1,
+        int pageSize = 24,
+        CancellationToken cancellationToken = default)
+    {
+        var safePage = Math.Max(1, page);
+        var safePageSize = Math.Clamp(pageSize, 1, 100);
+
+        var filteredQuery = BuildFilteredLinksQuery(userId, collectionId, view, tag, search);
+        var totalCount = await filteredQuery.CountAsync(cancellationToken);
+        var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)safePageSize);
+
+        var items = totalCount == 0 || safePage > totalPages
+            ? new List<LinkItem>()
+            : await ApplyIncludesAndSorting(filteredQuery, sort)
+                .Skip((safePage - 1) * safePageSize)
+                .Take(safePageSize)
+                .ToListAsync(cancellationToken);
+
+        return new PagedResult<LinkDto>
+        {
+            Items = items.Select(MapToDto).ToList(),
+            Page = safePage,
+            PageSize = safePageSize,
+            TotalCount = totalCount,
+            TotalPages = totalPages,
+            HasPreviousPage = safePage > 1 && totalCount > 0,
+            HasNextPage = totalPages > 0 && safePage < totalPages
+        };
+    }
+
+    private IQueryable<LinkItem> BuildFilteredLinksQuery(
+        int userId,
+        int? collectionId,
+        string? view,
+        string? tag,
+        string? search)
+    {
         var query = _context.Links
             .AsNoTracking()
-            .Include(l => l.Collection)
-            .Include(l => l.LinkTags)
-                .ThenInclude(lt => lt.Tag)
             .Where(l => l.UserId == userId);
 
         // Filter by collection
@@ -98,18 +145,25 @@ public class LinkService : ILinkService
             );
         }
 
-        // Sorting
-        query = (sort?.ToLowerInvariant()) switch
+        return query;
+    }
+
+    private static IQueryable<LinkItem> ApplyIncludesAndSorting(IQueryable<LinkItem> query, string? sort)
+    {
+        var withIncludes = query
+            .Include(l => l.Collection)
+            .Include(l => l.LinkTags)
+                .ThenInclude(lt => lt.Tag);
+
+        return (sort?.ToLowerInvariant()) switch
         {
-            "oldest" => query.OrderBy(l => l.CreatedAt).ThenBy(l => l.Id),
-            "alphabetical" => query.OrderBy(l => l.Title).ThenByDescending(l => l.Id),
-            "domain" => query.OrderBy(l => l.Domain).ThenByDescending(l => l.Id),
-            _ => query.OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id)
+            "oldest" => withIncludes.OrderBy(l => l.CreatedAt).ThenBy(l => l.Id),
+            "alphabetical" => withIncludes.OrderBy(l => l.Title).ThenByDescending(l => l.Id),
+            "domain" => withIncludes.OrderBy(l => l.Domain).ThenByDescending(l => l.Id),
+            "toprated" => withIncludes.OrderByDescending(l => l.Rating).ThenByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id),
+            "mostviewed" => withIncludes.OrderByDescending(l => l.WatchCount).ThenByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id),
+            _ => withIncludes.OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id)
         };
-
-        var items = await query.ToListAsync(cancellationToken);
-
-        return items.Select(MapToDto).ToList();
     }
 
     public async Task<LinkDto> GetLinkByIdAsync(int userId, int linkId, CancellationToken cancellationToken = default)

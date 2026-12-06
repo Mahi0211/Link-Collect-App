@@ -13,6 +13,17 @@ public interface ILinkService
         string? sort = null,
         CancellationToken cancellationToken = default);
 
+    Task<PagedResult<LinkDto>> GetUserLinksPagedAsync(
+        int userId,
+        int? collectionId = null,
+        string? view = null,
+        string? tag = null,
+        string? search = null,
+        string? sort = null,
+        int page = 1,
+        int pageSize = 24,
+        CancellationToken cancellationToken = default);
+
     Task<LinkDto> GetLinkByIdAsync(int userId, int linkId, CancellationToken cancellationToken = default);
     Task<LinkDto> CreateLinkAsync(int userId, CreateLinkDto request, CancellationToken cancellationToken = default);
     Task<LinkDto> UpdateLinkAsync(int userId, int linkId, UpdateLinkDto request, CancellationToken cancellationToken = default);

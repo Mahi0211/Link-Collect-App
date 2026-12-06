@@ -37,4 +37,14 @@ public class MetadataServiceTests
         var service = new MetadataService();
         await Assert.ThrowsAsync<BadRequestException>(() => service.CheckLinkStatusAsync(targetUrl));
     }
+
+    [Fact]
+    public async Task ScrapeMetadataAsync_UnreachableOrNoIconSite_DoesNotLeakToThirdPartyFaviconProxy()
+    {
+        var service = new MetadataService();
+        var metadata = await service.ScrapeMetadataAsync("https://nonexistent.invalid/private-secret-link");
+
+        Assert.Equal("nonexistent.invalid", metadata.Domain);
+        Assert.Null(metadata.Favicon);
+    }
 }

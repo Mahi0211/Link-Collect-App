@@ -51,7 +51,7 @@ public class MetadataService : IMetadataService
             Url = cleanUrl,
             Domain = domain,
             Title = FormatFallbackTitle(cleanUrl, domain),
-            Favicon = $"https://www.google.com/s2/favicons?sz=128&domain={Uri.EscapeDataString(domain)}"
+            Favicon = null
         };
 
         try

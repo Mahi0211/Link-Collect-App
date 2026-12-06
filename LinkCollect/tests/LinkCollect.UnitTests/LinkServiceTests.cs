@@ -354,4 +354,47 @@ public class LinkServiceTests
         Assert.Null(await context.Tags.FindAsync(2));
         Assert.Equal(2, await context.Links.CountAsync());
     }
+
+    [Fact]
+    public async Task GetUserLinksPagedAsync_PaginatesFiltersSortsAndClampsParameters()
+    {
+        using var context = CreateDbContext(nameof(GetUserLinksPagedAsync_PaginatesFiltersSortsAndClampsParameters));
+        var now = DateTime.UtcNow;
+        context.Links.AddRange(
+            new LinkItem { Id = 1, UserId = 1, Url = "https://alpha.example.com", Title = "Alpha", Domain = "alpha.example.com", Rating = 2, CreatedAt = now.AddMinutes(-5) },
+            new LinkItem { Id = 2, UserId = 1, Url = "https://bravo.example.com", Title = "Bravo", Domain = "bravo.example.com", Rating = 5, CreatedAt = now.AddMinutes(-4) },
+            new LinkItem { Id = 3, UserId = 1, Url = "https://charlie.example.com", Title = "Charlie", Domain = "charlie.example.com", Rating = 3, CreatedAt = now.AddMinutes(-3) },
+            new LinkItem { Id = 4, UserId = 1, Url = "https://delta.example.com", Title = "Delta", Domain = "delta.example.com", Rating = 4, CreatedAt = now.AddMinutes(-2) },
+            new LinkItem { Id = 5, UserId = 1, Url = "https://archived.example.com", Title = "Archived", Domain = "archived.example.com", Rating = 5, IsArchived = true, CreatedAt = now.AddMinutes(-1) }
+        );
+        await context.SaveChangesAsync();
+
+        var service = new LinkService(context, new StubMetadataService());
+
+        var page1 = await service.GetUserLinksPagedAsync(1, view: "all", sort: "topRated", page: 1, pageSize: 2);
+        Assert.Equal(1, page1.Page);
+        Assert.Equal(2, page1.PageSize);
+        Assert.Equal(4, page1.TotalCount);
+        Assert.Equal(2, page1.TotalPages);
+        Assert.False(page1.HasPreviousPage);
+        Assert.True(page1.HasNextPage);
+        Assert.Equal(new[] { "Bravo", "Delta" }, page1.Items.Select(x => x.Title).ToArray());
+
+        var page2 = await service.GetUserLinksPagedAsync(1, view: "all", sort: "topRated", page: 2, pageSize: 2);
+        Assert.True(page2.HasPreviousPage);
+        Assert.False(page2.HasNextPage);
+        Assert.Equal(new[] { "Charlie", "Alpha" }, page2.Items.Select(x => x.Title).ToArray());
+
+        var outOfRange = await service.GetUserLinksPagedAsync(1, view: "all", sort: "topRated", page: 3, pageSize: 2);
+        Assert.Empty(outOfRange.Items);
+        Assert.True(outOfRange.HasPreviousPage);
+        Assert.False(outOfRange.HasNextPage);
+
+        var clamped = await service.GetUserLinksPagedAsync(1, view: "archive", page: -2, pageSize: 500);
+        Assert.Equal(1, clamped.Page);
+        Assert.Equal(100, clamped.PageSize);
+        Assert.Equal(1, clamped.TotalCount);
+        Assert.Single(clamped.Items);
+        Assert.Equal("Archived", clamped.Items[0].Title);
+    }
 }

@@ -31,6 +31,23 @@ public class LinksController : BaseApiController
         return Ok(links);
     }
 
+    [HttpGet("paged")]
+    public async Task<ActionResult<PagedResult<LinkDto>>> GetLinksPaged(
+        [FromQuery] int? collectionId,
+        [FromQuery] string? view,
+        [FromQuery] string? tag,
+        [FromQuery] string? search,
+        [FromQuery] string? sort,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 24,
+        CancellationToken cancellationToken = default)
+    {
+        var userId = GetUserId();
+        var result = await _linkService.GetUserLinksPagedAsync(
+            userId, collectionId, view, tag, search, sort, page, pageSize, cancellationToken);
+        return Ok(result);
+    }
+
     [HttpGet("{id:int}")]
     public async Task<ActionResult<LinkDto>> GetLinkById(int id, CancellationToken cancellationToken)
     {
