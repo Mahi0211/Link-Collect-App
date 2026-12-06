@@ -54,6 +54,7 @@ export const Sidebar = ({
   isLoading = false,
   onOpenFriendsModal,
   pendingRequestsCount = 0,
+  unreadChatCount = 0,
   onOpenEditProfile,
   onOpenChat,
   onOpenAllCollections,
@@ -1231,7 +1232,7 @@ export const Sidebar = ({
             <button
               type="button"
               onClick={() => handleItemSelect(onOpenChat)}
-              title="Chat & Direct Messaging (Coming Soon)"
+              title="Friend Chat & Real-Time Messaging"
               style={{
                 display: 'flex',
                 flexDirection: 'column',
@@ -1282,6 +1283,30 @@ export const Sidebar = ({
                 }}
               >
                 <MessageSquare size={17} />
+                {unreadChatCount > 0 && (
+                  <span
+                    data-testid="sidebar-chat-unread"
+                    style={{
+                      position: 'absolute',
+                      top: '-6px',
+                      right: '-8px',
+                      backgroundColor: '#ef4444',
+                      color: '#ffffff',
+                      fontSize: '9.5px',
+                      fontWeight: '700',
+                      minWidth: '16px',
+                      height: '16px',
+                      borderRadius: '8px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: '0 4px',
+                      boxShadow: '0 2px 4px rgba(0, 0, 0, 0.35)',
+                    }}
+                  >
+                    {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                  </span>
+                )}
               </div>
               <span
                 style={{

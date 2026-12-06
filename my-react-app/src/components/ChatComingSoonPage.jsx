@@ -1,365 +1,871 @@
-import React from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   MessageSquare,
-  Sparkles,
+  Send,
   Users,
   ChevronRight,
-  ArrowLeft,
-  Share2,
-  Clock,
-  Shield,
-  Zap
+  Search,
+  BookmarkPlus,
+  ExternalLink,
+  X,
+  Check,
+  CheckCheck,
+  Loader2,
+  Wifi,
+  WifiOff,
+  Link2
 } from 'lucide-react';
 import { themes } from '../utils/themes';
+import { api } from '../utils/api';
+import { toSafeHttpUrl, getDomainName, getFaviconUrl } from '../utils/linkUtils';
+
+function formatMessageTime(iso) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
 
 export const ChatComingSoonPage = ({
   onBack,
   onOpenFriends,
-  theme = 'dark'
+  currentUser,
+  allLinks = [],
+  hubConnection,
+  hubStatus = 'disconnected',
+  onSubscribeChatEvents,
+  onUnreadCountChange,
+  onShowToast,
+  theme = 'dark',
 }) => {
   const colors = themes[theme] || themes.dark;
   const isDark = theme === 'dark';
 
+  const [conversations, setConversations] = useState([]);
+  const [conversationsLoaded, setConversationsLoaded] = useState(false);
+  const [selectedFriendId, setSelectedFriendId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [loadedThreadForId, setLoadedThreadForId] = useState(null);
+  const [friendSearch, setFriendSearch] = useState('');
+  const [composerText, setComposerText] = useState('');
+  const [attachedLink, setAttachedLink] = useState(null);
+  const [showLinkPicker, setShowLinkPicker] = useState(false);
+  const [linkFilter, setLinkFilter] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const [typingByFriend, setTypingByFriend] = useState({});
+
+  const messagesEndRef = useRef(null);
+  const selectedFriendIdRef = useRef(selectedFriendId);
+  const typingTimerRef = useRef(null);
+
+  useEffect(() => {
+    selectedFriendIdRef.current = selectedFriendId;
+  }, [selectedFriendId]);
+
+  const recalcAndPublishUnread = (convList) => {
+    const total = convList.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
+    onUnreadCountChange?.(total);
+  };
+
+  // Load confirmed friend conversations on mount
+  useEffect(() => {
+    let mounted = true;
+    api.getChatConversations()
+      .then((list) => {
+        if (!mounted) return;
+        const rows = Array.isArray(list) ? list : [];
+        setConversations(rows);
+        setConversationsLoaded(true);
+        recalcAndPublishUnread(rows);
+        if (rows.length > 0) {
+          setSelectedFriendId((prev) => prev ?? rows[0].friendId);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setConversations([]);
+          setConversationsLoaded(true);
+        }
+      });
+
+    return () => {
+      mounted = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Load messages for selected friend + mark unread messages as read
+  useEffect(() => {
+    if (!selectedFriendId) return;
+    let mounted = true;
+
+    api.getChatMessages(selectedFriendId, 60)
+      .then(async (rows) => {
+        if (!mounted) return;
+        const list = Array.isArray(rows) ? rows : [];
+        setMessages(list);
+        setLoadedThreadForId(selectedFriendId);
+
+        const hasUnreadIncoming = list.some(
+          (m) => m.senderId === selectedFriendId && !m.isRead
+        );
+        if (hasUnreadIncoming) {
+          try {
+            if (hubConnection?.state === 'Connected') {
+              await hubConnection.invoke('MarkAsRead', selectedFriendId);
+            } else {
+              await api.markChatRead(selectedFriendId);
+            }
+          } catch {
+            // silent fallback
+          }
+          if (mounted) {
+            setConversations((prev) => {
+              const next = prev.map((c) =>
+                c.friendId === selectedFriendId ? { ...c, unreadCount: 0 } : c
+              );
+              recalcAndPublishUnread(next);
+              return next;
+            });
+          }
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setMessages([]);
+          setLoadedThreadForId(selectedFriendId);
+        }
+      });
+
+    return () => {
+      mounted = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedFriendId]);
+
+  // Subscribe to real-time SignalR chat events via asynchronous callback registration
+  useEffect(() => {
+    if (!onSubscribeChatEvents) return undefined;
+
+    return onSubscribeChatEvents((event) => {
+      if (!event) return;
+      if (event.type === 'message' && event.payload) {
+        const msg = event.payload;
+        const myId = currentUser?.id;
+        const peerId = msg.senderId === myId ? msg.receiverId : msg.senderId;
+        const activePeer = selectedFriendIdRef.current;
+
+        if (peerId === activePeer) {
+          setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+          if (msg.senderId === peerId && hubConnection?.state === 'Connected') {
+            hubConnection.invoke('MarkAsRead', peerId).catch(() => {});
+          }
+        }
+
+        setConversations((prev) => {
+          const preview = msg.content || msg.sharedTitle || msg.sharedUrl || '';
+          let found = false;
+          const next = prev.map((c) => {
+            if (c.friendId !== peerId) return c;
+            found = true;
+            const shouldIncrementUnread = msg.senderId === peerId && activePeer !== peerId;
+            return {
+              ...c,
+              lastMessage: preview,
+              lastMessageAt: msg.createdAt,
+              lastSenderId: msg.senderId,
+              unreadCount: activePeer === peerId ? 0 : (c.unreadCount || 0) + (shouldIncrementUnread ? 1 : 0),
+            };
+          });
+          if (!found) {
+            next.unshift({
+              friendId: peerId,
+              username: msg.senderUsername || 'friend',
+              name: msg.senderName || msg.senderUsername || 'Friend',
+              avatarUrl: msg.senderAvatarUrl || null,
+              lastMessage: preview,
+              lastMessageAt: msg.createdAt,
+              lastSenderId: msg.senderId,
+              unreadCount: msg.senderId === peerId && activePeer !== peerId ? 1 : 0,
+            });
+          }
+          next.sort((a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0));
+          recalcAndPublishUnread(next);
+          return next;
+        });
+      } else if (event.type === 'read' && event.payload) {
+        const { readerId } = event.payload;
+        if (readerId === selectedFriendIdRef.current) {
+          setMessages((prev) => prev.map((m) => (m.receiverId === readerId ? { ...m, isRead: true } : m)));
+        }
+      } else if (event.type === 'typing' && event.payload) {
+        const { userId, isTyping } = event.payload;
+        setTypingByFriend((prev) => ({ ...prev, [userId]: Boolean(isTyping) }));
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onSubscribeChatEvents, currentUser?.id, hubConnection]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length, selectedFriendId]);
+
+  const activeFriend = useMemo(
+    () => conversations.find((c) => c.friendId === selectedFriendId) || null,
+    [conversations, selectedFriendId]
+  );
+
+  const filteredConversations = useMemo(() => {
+    const q = friendSearch.trim().toLowerCase();
+    if (!q) return conversations;
+    return conversations.filter(
+      (c) =>
+        (c.name || '').toLowerCase().includes(q) ||
+        (c.username || '').toLowerCase().includes(q)
+    );
+  }, [conversations, friendSearch]);
+
+  const pickerLinks = useMemo(() => {
+    const clean = allLinks.filter((l) => l && !l.isDeleted && l.url);
+    const q = linkFilter.trim().toLowerCase();
+    if (!q) return clean.slice(0, 8);
+    return clean
+      .filter(
+        (l) =>
+          (l.title || '').toLowerCase().includes(q) ||
+          (l.domain || '').toLowerCase().includes(q) ||
+          (l.url || '').toLowerCase().includes(q)
+      )
+      .slice(0, 8);
+  }, [allLinks, linkFilter]);
+
+  const handleComposerChange = (value) => {
+    setComposerText(value);
+    if (hubConnection?.state === 'Connected' && selectedFriendId) {
+      hubConnection.invoke('SendTyping', selectedFriendId, value.length > 0).catch(() => {});
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+      if (value.length > 0) {
+        typingTimerRef.current = setTimeout(() => {
+          hubConnection.invoke('SendTyping', selectedFriendId, false).catch(() => {});
+        }, 1800);
+      }
+    }
+  };
+
+  const handleSendMessage = async (e) => {
+    e?.preventDefault();
+    if (!selectedFriendId || isSending) return;
+    const text = composerText.trim();
+    if (!text && !attachedLink?.url) return;
+
+    setIsSending(true);
+    const payload = {
+      receiverId: selectedFriendId,
+      content: text,
+      sharedLinkId: attachedLink?.id || null,
+      sharedUrl: attachedLink?.url || null,
+      sharedTitle: attachedLink?.title || null,
+    };
+
+    try {
+      let sent;
+      if (hubConnection?.state === 'Connected') {
+        sent = await hubConnection.invoke('SendMessage', payload);
+        hubConnection.invoke('SendTyping', selectedFriendId, false).catch(() => {});
+      } else {
+        sent = await api.sendChatMessage(payload);
+      }
+
+      if (sent) {
+        setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.friendId === selectedFriendId
+              ? {
+                  ...c,
+                  lastMessage: sent.content || sent.sharedTitle || sent.sharedUrl,
+                  lastMessageAt: sent.createdAt,
+                  lastSenderId: sent.senderId,
+                }
+              : c
+          )
+        );
+      }
+      setComposerText('');
+      setAttachedLink(null);
+      setShowLinkPicker(false);
+    } catch (err) {
+      onShowToast?.(err?.message || 'Unable to send message.', 'error');
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  const isLoadingThread = Boolean(selectedFriendId) && loadedThreadForId !== selectedFriendId;
+
   return (
     <div
+      data-testid="friend-chat-workspace"
       style={{
         flex: 1,
         minHeight: 0,
         height: '100%',
-        overflowY: 'auto',
-        overflowX: 'hidden',
-        padding: '24px 32px 64px 32px',
+        display: 'flex',
+        flexDirection: 'column',
+        padding: '20px 24px 24px 24px',
         backgroundColor: colors.bg,
         boxSizing: 'border-box',
         fontFamily: 'var(--font-sans)',
       }}
     >
-      <div style={{ maxWidth: '1080px', margin: '0 auto' }}>
-        {/* Breadcrumb & Navigation */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: '28px',
-            flexWrap: 'wrap',
-            gap: '12px',
-          }}
-        >
-          <div>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                fontSize: '12.5px',
-                color: colors.textSecondary,
-                marginBottom: '6px',
-              }}
-            >
-              <button
-                type="button"
-                onClick={onBack}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  padding: 0,
-                  color: colors.textSecondary,
-                  cursor: 'pointer',
-                  fontSize: 'inherit',
-                  transition: 'all 0.15s ease',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = colors.accent)}
-                onMouseLeave={(e) => (e.currentTarget.style.color = colors.textSecondary)}
-              >
-                Workspace
-              </button>
-              <ChevronRight size={13} />
-              <span style={{ color: colors.text, fontWeight: '500' }}>Chat &amp; Collaboration</span>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-              <h1
-                style={{
-                  margin: 0,
-                  fontSize: '25px',
-                  fontWeight: '700',
-                  letterSpacing: '-0.02em',
-                  fontFamily: 'var(--font-heading)',
-                  color: colors.text,
-                }}
-              >
-                Chat &amp; Collaboration
-              </h1>
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: '700',
-                  padding: '3px 9px',
-                  borderRadius: '20px',
-                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                  color: '#ffffff',
-                  letterSpacing: '0.04em',
-                  textTransform: 'uppercase',
-                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
-                }}
-              >
-                v2.5 Preview
-              </span>
-            </div>
-            <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: colors.textSecondary }}>
-              Connect, share links in real-time, and collaborate seamlessly with friends and curators.
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+      {/* Top Breadcrumb & Status Header */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '12px',
+          marginBottom: '16px',
+        }}
+      >
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: colors.textSecondary, marginBottom: '4px' }}>
             <button
               type="button"
               onClick={onBack}
+              style={{ background: 'none', border: 'none', padding: 0, color: colors.textSecondary, cursor: 'pointer', fontSize: 'inherit' }}
+            >
+              Workspace
+            </button>
+            <ChevronRight size={13} />
+            <span style={{ color: colors.text, fontWeight: '600' }}>Friend Chat</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <h1 style={{ margin: 0, fontSize: '22px', fontWeight: '700', color: colors.text }}>
+              Friend Chat &amp; Link Sharing
+            </h1>
+            <span
+              data-testid="chat-hub-status"
               style={{
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
-                gap: '6px',
-                padding: '8px 14px',
-                borderRadius: '8px',
-                border: `1px solid ${colors.border}`,
-                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.04)' : '#ffffff',
-                color: colors.text,
-                fontSize: '13px',
-                fontWeight: '500',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
+                gap: '5px',
+                fontSize: '11px',
+                fontWeight: '700',
+                padding: '3px 9px',
+                borderRadius: '999px',
+                backgroundColor: hubStatus === 'connected' ? 'rgba(16, 185, 129, 0.14)' : 'rgba(245, 158, 11, 0.14)',
+                color: hubStatus === 'connected' ? '#10b981' : '#f59e0b',
+                border: `1px solid ${hubStatus === 'connected' ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.35)'}`,
               }}
             >
-              <ArrowLeft size={14} />
-              <span>Back to Bookmarks</span>
-            </button>
+              {hubStatus === 'connected' ? <Wifi size={11} /> : <WifiOff size={11} />}
+              <span>{hubStatus === 'connected' ? 'SignalR Live' : 'REST Sync'}</span>
+            </span>
+          </div>
+        </div>
 
-            {onOpenFriends && (
-              <button
-                type="button"
-                onClick={onOpenFriends}
+        <button
+          type="button"
+          onClick={onOpenFriends}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '8px 13px',
+            borderRadius: '9px',
+            border: `1px solid ${colors.border}`,
+            backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#ffffff',
+            color: colors.text,
+            fontSize: '12.5px',
+            fontWeight: '600',
+            cursor: 'pointer',
+          }}
+        >
+          <Users size={14} color={colors.accent} />
+          <span>Manage Friends</span>
+        </button>
+      </div>
+
+      {/* Main Split Chat Container */}
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: 'grid',
+          gridTemplateColumns: 'minmax(240px, 300px) 1fr',
+          borderRadius: '16px',
+          border: `1px solid ${colors.border}`,
+          backgroundColor: isDark ? '#141418' : '#ffffff',
+          overflow: 'hidden',
+        }}
+      >
+        {/* Left Pane: Friend Conversations */}
+        <div
+          style={{
+            borderRight: `1px solid ${colors.border}`,
+            display: 'flex',
+            flexDirection: 'column',
+            minHeight: 0,
+            backgroundColor: isDark ? '#111116' : '#f8fafc',
+          }}
+        >
+          <div style={{ padding: '12px', borderBottom: `1px solid ${colors.border}` }}>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <Search size={14} style={{ position: 'absolute', left: '10px', color: colors.textTertiary }} />
+              <input
+                type="text"
+                placeholder="Search friends..."
+                value={friendSearch}
+                onChange={(e) => setFriendSearch(e.target.value)}
                 style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '8px 16px',
+                  width: '100%',
+                  padding: '8px 10px 8px 30px',
                   borderRadius: '8px',
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
-                  color: '#ffffff',
-                  fontSize: '13px',
-                  fontWeight: '600',
-                  cursor: 'pointer',
-                  boxShadow: '0 4px 14px rgba(99, 102, 241, 0.35)',
-                  transition: 'all 0.15s ease',
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: isDark ? '#18181f' : '#ffffff',
+                  color: colors.text,
+                  fontSize: '12.5px',
+                  outline: 'none',
                 }}
-              >
-                <Users size={14} />
-                <span>Open Friends</span>
-              </button>
+              />
+            </div>
+          </div>
+
+          <div style={{ flex: 1, overflowY: 'auto', padding: '8px' }}>
+            {!conversationsLoaded ? (
+              <div style={{ padding: '24px', textAlign: 'center', color: colors.textSecondary, fontSize: '12.5px' }}>
+                Loading conversations...
+              </div>
+            ) : filteredConversations.length === 0 ? (
+              <div style={{ padding: '28px 14px', textAlign: 'center' }}>
+                <MessageSquare size={28} style={{ color: colors.textTertiary, margin: '0 auto 8px' }} />
+                <p style={{ margin: '0 0 12px', fontSize: '12.5px', color: colors.textSecondary }}>
+                  {conversations.length === 0
+                    ? 'Add confirmed friends to start chatting and exchanging bookmarks in real time.'
+                    : 'No friends matched your search.'}
+                </p>
+                {conversations.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={onOpenFriends}
+                    style={{
+                      padding: '7px 12px',
+                      borderRadius: '8px',
+                      border: 'none',
+                      backgroundColor: colors.accent,
+                      color: '#ffffff',
+                      fontSize: '12px',
+                      fontWeight: '600',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Find Friends
+                  </button>
+                )}
+              </div>
+            ) : (
+              filteredConversations.map((conv) => {
+                const isSelected = conv.friendId === selectedFriendId;
+                return (
+                  <button
+                    key={conv.friendId}
+                    type="button"
+                    data-testid={`chat-conv-${conv.username}`}
+                    onClick={() => setSelectedFriendId(conv.friendId)}
+                    style={{
+                      width: '100%',
+                      textAlign: 'left',
+                      padding: '10px 11px',
+                      marginBottom: '4px',
+                      borderRadius: '10px',
+                      border: `1px solid ${isSelected ? colors.accent : 'transparent'}`,
+                      backgroundColor: isSelected
+                        ? (isDark ? 'rgba(99, 102, 241, 0.16)' : 'rgba(79, 70, 229, 0.1)')
+                        : 'transparent',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: '36px',
+                        height: '36px',
+                        borderRadius: '50%',
+                        background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+                        color: '#ffffff',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontWeight: '700',
+                        fontSize: '14px',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {(conv.name || conv.username || 'F').charAt(0).toUpperCase()}
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                        <span style={{ fontSize: '13px', fontWeight: '600', color: colors.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {conv.name || conv.username}
+                        </span>
+                        {conv.unreadCount > 0 && (
+                          <span
+                            data-testid="chat-conv-unread"
+                            style={{
+                              minWidth: '18px',
+                              height: '18px',
+                              borderRadius: '9px',
+                              padding: '0 5px',
+                              backgroundColor: '#ef4444',
+                              color: '#ffffff',
+                              fontSize: '10.5px',
+                              fontWeight: '700',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            {conv.unreadCount}
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: '11.5px', color: colors.textTertiary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {typingByFriend[conv.friendId]
+                          ? 'Typing...'
+                          : (conv.lastMessage || `@${conv.username}`)}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })
             )}
           </div>
         </div>
 
-        {/* Hero Banner Card */}
-        <div
-          style={{
-            position: 'relative',
-            borderRadius: '20px',
-            border: `1px solid ${colors.border}`,
-            background: isDark
-              ? 'linear-gradient(135deg, #13131c 0%, #1a162b 50%, #121829 100%)'
-              : 'linear-gradient(135deg, #f8faff 0%, #ede9fe 100%)',
-            padding: '48px 36px',
-            textAlign: 'center',
-            marginBottom: '32px',
-            boxShadow: isDark ? '0 12px 36px rgba(0, 0, 0, 0.5)' : colors.shadowMd,
-            overflow: 'hidden',
-          }}
-        >
-          {/* Subtle Glow Backdrop */}
-          <div
-            style={{
-              position: 'absolute',
-              top: '50%',
-              left: '50%',
-              transform: 'translate(-50%, -50%)',
-              width: '400px',
-              height: '240px',
-              background: 'radial-gradient(circle, rgba(99, 102, 241, 0.15) 0%, transparent 70%)',
-              pointerEvents: 'none',
-            }}
-          />
-
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: '68px',
-              height: '68px',
-              borderRadius: '20px',
-              background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #ec4899 100%)',
-              color: '#ffffff',
-              boxShadow: '0 8px 24px rgba(99, 102, 241, 0.45)',
-              marginBottom: '20px',
-            }}
-          >
-            <MessageSquare size={32} />
-          </div>
-
-          <h2
-            style={{
-              margin: '0 0 10px 0',
-              fontSize: '28px',
-              fontWeight: '800',
-              color: colors.text,
-              fontFamily: 'var(--font-heading)',
-              letterSpacing: '-0.02em',
-            }}
-          >
-            Realtime Chat &amp; Community Threads
-          </h2>
-
-          <p
-            style={{
-              maxWidth: '620px',
-              margin: '0 auto 28px auto',
-              fontSize: '14.5px',
-              lineHeight: '1.6',
-              color: colors.textSecondary,
-            }}
-          >
-            We are building an integrated direct messaging and collaborative workspace experience.
-            Soon, you’ll be able to discuss collections, share links instantly with friends, and curate together.
-          </p>
-
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '8px 16px',
-              borderRadius: '24px',
-              backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)',
-              border: `1px solid ${colors.border}`,
-              fontSize: '12.5px',
-              color: colors.textSecondary,
-            }}
-          >
-            <Sparkles size={14} color="#a855f7" />
-            <span>Currently under active development for <strong>LinkCollect v2.5</strong></span>
-          </div>
-        </div>
-
-        {/* Feature Previews Grid */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-            gap: '20px',
-            marginBottom: '32px',
-          }}
-        >
-          {/* Card 1 */}
-          <div
-            style={{
-              borderRadius: '16px',
-              border: `1px solid ${colors.border}`,
-              backgroundColor: isDark ? colors.cardBg : '#ffffff',
-              padding: '24px',
-              boxShadow: colors.shadowSm,
-            }}
-          >
-            <div
-              style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: '10px',
-                backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : 'rgba(79, 70, 229, 0.1)',
-                color: colors.accent,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginBottom: '16px',
-              }}
-            >
-              <Zap size={20} />
+        {/* Right Pane: Active Message Thread */}
+        <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+          {!activeFriend ? (
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '32px', textAlign: 'center', color: colors.textSecondary }}>
+              <MessageSquare size={36} style={{ color: colors.textTertiary, marginBottom: '10px' }} />
+              <h3 style={{ margin: '0 0 6px', fontSize: '16px', color: colors.text }}>Select a friend to start chatting</h3>
+              <p style={{ margin: 0, fontSize: '13px', maxWidth: '340px' }}>
+                Direct messages stay private between confirmed friends, with instant SignalR delivery and bookmark sharing.
+              </p>
             </div>
-            <h3 style={{ margin: '0 0 8px 0', fontSize: '16px', fontWeight: '600', color: colors.text }}>
-              Instant 1-on-1 &amp; Group Chat
-            </h3>
-            <p style={{ margin: 0, fontSize: '13px', lineHeight: '1.5', color: colors.textSecondary }}>
-              Direct messaging with friends, online status indicators, and group curation spaces.
-            </p>
-          </div>
+          ) : (
+            <>
+              {/* Active Thread Header */}
+              <div
+                style={{
+                  padding: '12px 18px',
+                  borderBottom: `1px solid ${colors.border}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '14.5px', fontWeight: '700', color: colors.text }}>
+                    {activeFriend.name || activeFriend.username}
+                  </div>
+                  <div style={{ fontSize: '11.5px', color: colors.textTertiary }}>
+                    @{activeFriend.username}
+                    {typingByFriend[activeFriend.friendId] && (
+                      <span style={{ color: colors.accent, marginLeft: '8px', fontWeight: '600' }}>
+                        typing...
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
 
-          {/* Card 2 */}
-          <div
-            style={{
-              borderRadius: '16px',
-              border: `1px solid ${colors.border}`,
-              backgroundColor: isDark ? colors.cardBg : '#ffffff',
-              padding: '24px',
-              boxShadow: colors.shadowSm,
-            }}
-          >
-            <div
-              style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: '10px',
-                backgroundColor: isDark ? 'rgba(16, 185, 129, 0.15)' : 'rgba(16, 185, 129, 0.1)',
-                color: '#10b981',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginBottom: '16px',
-              }}
-            >
-              <Share2 size={20} />
-            </div>
-            <h3 style={{ margin: '0 0 8px 0', fontSize: '16px', fontWeight: '600', color: colors.text }}>
-              Inline Bookmark Drops
-            </h3>
-            <p style={{ margin: 0, fontSize: '13px', lineHeight: '1.5', color: colors.textSecondary }}>
-              Drop links, full collections, or tags right into chat with rich previews and one-click import.
-            </p>
-          </div>
+              {/* Scrollable Messages */}
+              <div style={{ flex: 1, overflowY: 'auto', padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {isLoadingThread ? (
+                  <div style={{ padding: '24px', textAlign: 'center', color: colors.textSecondary, fontSize: '12.5px' }}>
+                    <Loader2 size={16} className="animate-spin" style={{ margin: '0 auto 6px' }} />
+                    <span>Loading messages...</span>
+                  </div>
+                ) : messages.length === 0 ? (
+                  <div style={{ margin: 'auto', textAlign: 'center', color: colors.textTertiary, fontSize: '13px', maxWidth: '320px' }}>
+                    No messages yet with @{activeFriend.username}. Say hello or attach a saved bookmark below!
+                  </div>
+                ) : (
+                  messages.map((msg) => {
+                    const isMine = msg.senderId === currentUser?.id;
+                    const safeSharedHref = toSafeHttpUrl(msg.sharedUrl);
+                    const sharedDomain = safeSharedHref ? getDomainName(safeSharedHref) : '';
+                    const sharedFavicon = safeSharedHref ? getFaviconUrl(safeSharedHref) : null;
 
-          {/* Card 3 */}
-          <div
-            style={{
-              borderRadius: '16px',
-              border: `1px solid ${colors.border}`,
-              backgroundColor: isDark ? colors.cardBg : '#ffffff',
-              padding: '24px',
-              boxShadow: colors.shadowSm,
-            }}
-          >
-            <div
-              style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: '10px',
-                backgroundColor: isDark ? 'rgba(236, 72, 153, 0.15)' : 'rgba(236, 72, 153, 0.1)',
-                color: '#ec4899',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginBottom: '16px',
-              }}
-            >
-              <Shield size={20} />
-            </div>
-            <h3 style={{ margin: '0 0 8px 0', fontSize: '16px', fontWeight: '600', color: colors.text }}>
-              Private &amp; Secure
-            </h3>
-            <p style={{ margin: 0, fontSize: '13px', lineHeight: '1.5', color: colors.textSecondary }}>
-              Full control over privacy settings, invite links, and collection-sharing permissions.
-            </p>
-          </div>
+                    return (
+                      <div
+                        key={msg.id}
+                        data-testid="chat-message-item"
+                        style={{
+                          alignSelf: isMine ? 'flex-end' : 'flex-start',
+                          maxWidth: '72%',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: isMine ? 'flex-end' : 'flex-start',
+                          gap: '4px',
+                        }}
+                      >
+                        <div
+                          style={{
+                            padding: '10px 13px',
+                            borderRadius: isMine ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+                            backgroundColor: isMine
+                              ? colors.accent
+                              : (isDark ? 'rgba(255,255,255,0.06)' : '#f1f5f9'),
+                            color: isMine ? '#ffffff' : colors.text,
+                            fontSize: '13px',
+                            lineHeight: '1.45',
+                            border: isMine ? 'none' : `1px solid ${colors.border}`,
+                          }}
+                        >
+                          {msg.content && <div>{msg.content}</div>}
+                          {safeSharedHref && (
+                            <a
+                              href={safeSharedHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                marginTop: msg.content ? '8px' : '0',
+                                padding: '8px 10px',
+                                borderRadius: '9px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                textDecoration: 'none',
+                                backgroundColor: isDark ? 'rgba(0,0,0,0.28)' : 'rgba(255,255,255,0.9)',
+                                color: isMine && isDark ? '#ffffff' : colors.text,
+                                border: `1px solid ${colors.border}`,
+                              }}
+                            >
+                              {sharedFavicon ? (
+                                <img src={sharedFavicon} alt="" style={{ width: '16px', height: '16px', borderRadius: '4px', flexShrink: 0 }} />
+                              ) : (
+                                <Link2 size={14} />
+                              )}
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ fontSize: '12px', fontWeight: '600', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {msg.sharedTitle || sharedDomain}
+                                </div>
+                                <div style={{ fontSize: '10.5px', opacity: 0.8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {sharedDomain}
+                                </div>
+                              </div>
+                              <ExternalLink size={12} />
+                            </a>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '10.5px', color: colors.textTertiary }}>
+                          <span>{formatMessageTime(msg.createdAt)}</span>
+                          {isMine && (
+                            msg.isRead ? <CheckCheck size={12} color={colors.accent} /> : <Check size={12} />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+                <div ref={messagesEndRef} />
+              </div>
+
+              {/* Inline Shared Link Preview & Library Picker */}
+              {attachedLink && (
+                <div
+                  style={{
+                    margin: '0 16px 8px',
+                    padding: '8px 12px',
+                    borderRadius: '10px',
+                    border: `1px solid ${colors.border}`,
+                    backgroundColor: isDark ? 'rgba(99,102,241,0.12)' : '#eef2ff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    fontSize: '12px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, color: colors.text }}>
+                    <Link2 size={14} color={colors.accent} />
+                    <span style={{ fontWeight: '600', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      Sharing: {attachedLink.title || attachedLink.url}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAttachedLink(null)}
+                    aria-label="Remove attached bookmark"
+                    style={{ background: 'none', border: 'none', color: colors.textTertiary, cursor: 'pointer' }}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+
+              {showLinkPicker && (
+                <div
+                  data-testid="chat-link-picker"
+                  style={{
+                    margin: '0 16px 8px',
+                    padding: '10px',
+                    borderRadius: '10px',
+                    border: `1px solid ${colors.border}`,
+                    backgroundColor: isDark ? '#181822' : '#f8fafc',
+                    maxHeight: '190px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <input
+                      type="text"
+                      placeholder="Filter your saved bookmarks to share..."
+                      value={linkFilter}
+                      onChange={(e) => setLinkFilter(e.target.value)}
+                      style={{
+                        flex: 1,
+                        padding: '6px 10px',
+                        borderRadius: '7px',
+                        border: `1px solid ${colors.border}`,
+                        backgroundColor: isDark ? '#111116' : '#ffffff',
+                        color: colors.text,
+                        fontSize: '12px',
+                        outline: 'none',
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLinkPicker(false)}
+                      style={{ background: 'none', border: 'none', color: colors.textTertiary, cursor: 'pointer' }}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                  <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    {pickerLinks.length === 0 ? (
+                      <div style={{ fontSize: '11.5px', color: colors.textTertiary, padding: '6px' }}>
+                        No saved links match that filter.
+                      </div>
+                    ) : (
+                      pickerLinks.map((lnk) => (
+                        <button
+                          key={lnk.id || lnk.url}
+                          type="button"
+                          onClick={() => {
+                            setAttachedLink(lnk);
+                            setShowLinkPicker(false);
+                          }}
+                          style={{
+                            textAlign: 'left',
+                            padding: '6px 8px',
+                            borderRadius: '7px',
+                            border: 'none',
+                            backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#ffffff',
+                            color: colors.text,
+                            fontSize: '12px',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                          }}
+                        >
+                          <span style={{ fontWeight: '600', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {lnk.title || lnk.url}
+                          </span>
+                          <span style={{ fontSize: '11px', color: colors.textTertiary, flexShrink: 0 }}>
+                            {lnk.domain || getDomainName(lnk.url)}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Message Composer */}
+              <form
+                onSubmit={handleSendMessage}
+                style={{
+                  padding: '12px 16px',
+                  borderTop: `1px solid ${colors.border}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  backgroundColor: isDark ? '#18181f' : '#f8fafc',
+                }}
+              >
+                <button
+                  type="button"
+                  data-testid="chat-attach-link-btn"
+                  title="Attach a saved bookmark"
+                  onClick={() => setShowLinkPicker((v) => !v)}
+                  style={{
+                    padding: '9px',
+                    borderRadius: '9px',
+                    border: `1px solid ${showLinkPicker || attachedLink ? colors.accent : colors.border}`,
+                    backgroundColor: showLinkPicker || attachedLink ? colors.accentLight : 'transparent',
+                    color: showLinkPicker || attachedLink ? colors.accent : colors.textSecondary,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <BookmarkPlus size={16} />
+                </button>
+                <input
+                  type="text"
+                  data-testid="chat-composer-input"
+                  placeholder={`Message @${activeFriend.username}...`}
+                  value={composerText}
+                  onChange={(e) => handleComposerChange(e.target.value)}
+                  style={{
+                    flex: 1,
+                    padding: '10px 13px',
+                    borderRadius: '10px',
+                    border: `1px solid ${colors.border}`,
+                    backgroundColor: isDark ? '#111116' : '#ffffff',
+                    color: colors.text,
+                    fontSize: '13px',
+                    outline: 'none',
+                  }}
+                />
+                <button
+                  type="submit"
+                  data-testid="chat-send-btn"
+                  disabled={isSending || (!composerText.trim() && !attachedLink)}
+                  style={{
+                    padding: '10px 16px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    backgroundColor: colors.accent,
+                    color: '#ffffff',
+                    fontSize: '13px',
+                    fontWeight: '600',
+                    cursor: isSending || (!composerText.trim() && !attachedLink) ? 'not-allowed' : 'pointer',
+                    opacity: isSending || (!composerText.trim() && !attachedLink) ? 0.55 : 1,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <Send size={14} />
+                  <span>Send</span>
+                </button>
+              </form>
+            </>
+          )}
         </div>
       </div>
     </div>

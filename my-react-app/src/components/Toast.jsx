@@ -16,7 +16,7 @@ export const Toast = ({ toast, onClose, theme = 'dark' }) => {
     <div
       style={{
         position: 'fixed',
-        bottom: '24px',
+        top: '76px',
         right: '24px',
         zIndex: 9999,
         display: 'flex',

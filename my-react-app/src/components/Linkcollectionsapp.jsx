@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import {
   FolderPlus,
   Layers,
@@ -60,6 +60,7 @@ import {
   buildCollectionTreeList
 } from '../utils/linkUtils';
 import { api } from '../utils/api';
+import { createChatHubConnection } from '../utils/chatHub';
 
 const EditProfilePage = lazy(() => import('./EditProfilePage').then((m) => ({ default: m.EditProfilePage })));
 const ChatComingSoonPage = lazy(() => import('./ChatComingSoonPage').then((m) => ({ default: m.ChatComingSoonPage })));
@@ -125,11 +126,12 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     const loadApiData = async () => {
       setIsLoadingApi(true);
       try {
-        const [apiCols, apiLinks, apiTrash, apiReqs] = await Promise.all([
+        const [apiCols, apiLinks, apiTrash, apiReqs, apiUnread] = await Promise.all([
           api.getCollections().catch(() => null),
           api.getLinks({ view: 'everything' }).catch(() => null),
           api.getTrashLinks().catch(() => null),
           api.getPendingFriendRequests().catch(() => null),
+          api.getChatUnreadCount().catch(() => null),
         ]);
 
         if (isMounted) {
@@ -166,6 +168,9 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
           }
           if (apiReqs && Array.isArray(apiReqs)) {
             setPendingRequestsCount(apiReqs.length);
+          }
+          if (apiUnread && typeof apiUnread.count === 'number') {
+            setUnreadChatCount(apiUnread.count);
           }
         }
       } catch (err) {
@@ -363,6 +368,95 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
   // Social & Friendship States
   const [isFriendsModalOpen, setIsFriendsModalOpen] = useState(false);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [chatHubConnection, setChatHubConnection] = useState(null);
+  const [hubStatus, setHubStatus] = useState('disconnected');
+  const chatSubscribersRef = useRef(new Set());
+  const activeViewRef = useRef(activeView);
+  const currentUserRef = useRef(currentUser);
+
+  const subscribeToChatEvents = useCallback((listener) => {
+    chatSubscribersRef.current.add(listener);
+    return () => {
+      chatSubscribersRef.current.delete(listener);
+    };
+  }, []);
+
+  useEffect(() => {
+    activeViewRef.current = activeView;
+  }, [activeView]);
+
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (!api.isAuthenticated()) return undefined;
+    let isCancelled = false;
+
+    const emitEvent = (evt) => {
+      chatSubscribersRef.current.forEach((fn) => {
+        try {
+          fn(evt);
+        } catch {
+          // isolate subscriber failures
+        }
+      });
+    };
+
+    const conn = createChatHubConnection({
+      onReceiveMessage: (msg) => {
+        emitEvent({ type: 'message', payload: msg });
+        if (msg && msg.senderId !== currentUserRef.current?.id && activeViewRef.current !== 'chat') {
+          setUnreadChatCount((prev) => prev + 1);
+          setToast({
+            id: Date.now(),
+            message: `New message from ${msg.senderName || msg.senderUsername || 'a friend'}`,
+            type: 'info',
+            actionLabel: null,
+            onAction: null,
+          });
+        }
+      },
+      onMessagesRead: (payload) => {
+        emitEvent({ type: 'read', payload });
+        if (payload?.readerId === currentUserRef.current?.id) {
+          api.getChatUnreadCount()
+            .then((res) => {
+              if (!isCancelled && typeof res?.count === 'number') {
+                setUnreadChatCount(res.count);
+              }
+            })
+            .catch(() => {});
+        }
+      },
+      onUserTyping: (payload) => {
+        emitEvent({ type: 'typing', payload });
+      },
+      onStateChange: (nextState) => {
+        if (!isCancelled) setHubStatus(nextState);
+      },
+    });
+
+    conn.start()
+      .then(() => {
+        if (!isCancelled) {
+          setHubStatus('connected');
+          setChatHubConnection(conn);
+        } else {
+          conn.stop().catch(() => {});
+        }
+      })
+      .catch(() => {
+        if (!isCancelled) setHubStatus('disconnected');
+      });
+
+    return () => {
+      isCancelled = true;
+      setChatHubConnection(null);
+      conn.stop().catch(() => {});
+    };
+  }, []);
   const [selectedFriend, setSelectedFriend] = useState(null);
   const [friendPublicCollections, setFriendPublicCollections] = useState([]);
   const [activeFriendCol, setActiveFriendCol] = useState(null);
@@ -1863,10 +1957,11 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         isLoading={isLoadingApi}
         onOpenFriendsModal={() => setIsFriendsModalOpen(true)}
         pendingRequestsCount={pendingRequestsCount}
+        unreadChatCount={unreadChatCount}
         onOpenEditProfile={() => setActiveView('editProfile')}
         onOpenChat={() => {
           setActiveView('chat');
-          showToast('LinkCollect Realtime Chat & Collaboration is coming soon in v2.5!', 'info');
+          setToast(null);
         }}
         onOpenAllCollections={() => {
           setActiveView('collections');
@@ -1953,6 +2048,13 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
               <ChatComingSoonPage
                 onBack={() => setActiveView('all')}
                 onOpenFriends={() => setIsFriendsModalOpen(true)}
+                currentUser={currentUser}
+                allLinks={allLinks}
+                hubConnection={chatHubConnection}
+                hubStatus={hubStatus}
+                onSubscribeChatEvents={subscribeToChatEvents}
+                onUnreadCountChange={setUnreadChatCount}
+                onShowToast={showToast}
                 theme={theme}
               />
             ) : activeView === 'collections' ? (

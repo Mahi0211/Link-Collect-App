@@ -13,6 +13,7 @@ public static class DependencyInjection
         services.AddScoped<ILinkService, LinkService>();
         services.AddScoped<IFriendService, FriendService>();
         services.AddScoped<ISocialService, SocialService>();
+        services.AddScoped<IChatService, ChatService>();
         services.AddSingleton<IMetadataService, MetadataService>();
 
         return services;

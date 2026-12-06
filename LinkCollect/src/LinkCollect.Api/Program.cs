@@ -10,6 +10,7 @@ using LinkCollect.Application;
 using LinkCollect.Infrastructure;
 using LinkCollect.Infrastructure.Data;
 using LinkCollect.Infrastructure.Services;
+using LinkCollect.Api.Hubs;
 using LinkCollect.Api.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -27,7 +28,8 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHostedService<LinkCollect.Api.Services.LinkEnrichmentWorker>();
 builder.Services.AddMemoryCache();
 
-// Add Controllers
+// Add Controllers & SignalR
+builder.Services.AddSignalR();
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
@@ -94,6 +96,16 @@ builder.Services.AddAuthentication(options =>
 
     options.Events = new JwtBearerEvents
     {
+        OnMessageReceived = context =>
+        {
+            var accessToken = context.Request.Query["access_token"];
+            var path = context.HttpContext.Request.Path;
+            if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs/chat"))
+            {
+                context.Token = accessToken;
+            }
+            return Task.CompletedTask;
+        },
         OnTokenValidated = async context =>
         {
             var userIdClaim =
@@ -207,6 +219,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy", timestamp = Dat
 app.MapGet("/api/health", () => Results.Ok(new { status = "healthy", timestamp = DateTime.UtcNow }));
 
 app.MapControllers();
+app.MapHub<ChatHub>("/hubs/chat");
 
 // Serve production frontend assets (React SPA)
 var possibleDistPaths = new[]

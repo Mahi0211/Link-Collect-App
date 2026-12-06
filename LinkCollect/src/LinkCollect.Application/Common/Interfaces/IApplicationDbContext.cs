@@ -13,6 +13,7 @@ public interface IApplicationDbContext
     DbSet<FriendRequest> FriendRequests { get; }
     DbSet<Friendship> Friendships { get; }
     DbSet<CollectionRating> CollectionRatings { get; }
+    DbSet<DirectMessage> DirectMessages { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

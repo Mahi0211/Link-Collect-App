@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using LinkCollect.Application.DTOs.Auth;
+using LinkCollect.Application.DTOs.Chat;
 using LinkCollect.Application.DTOs.Collections;
 using LinkCollect.Application.DTOs.Friends;
 using LinkCollect.Application.DTOs.Links;
@@ -670,6 +671,64 @@ public class SecurityAndAccountApiTests : IClassFixture<LinkCollectWebApplicatio
         var scanDto = await scanRes.Content.ReadFromJsonAsync<HealthScanResultDto>();
         Assert.NotNull(scanDto);
         Assert.True(scanDto!.CheckedCount >= 1);
+    }
+
+    [Fact]
+    public async Task DirectChat_ConfirmedFriendsExchangeMessagesAndNonFriendsAreBlocked()
+    {
+        var (aliceClient, aliceAuth) = await CreateAuthenticatedUserAsync("chatalice");
+        var (bobClient, bobAuth) = await CreateAuthenticatedUserAsync("chatbob");
+        var (strangerClient, _) = await CreateAuthenticatedUserAsync("chatstranger");
+
+        // 1. Before becoming friends, Alice cannot message Bob
+        var blockedSendRes = await aliceClient.PostAsJsonAsync("/api/chat/messages", new SendMessageRequestDto
+        {
+            ReceiverId = bobAuth.User.Id,
+            Content = "Hello before friendship"
+        });
+        Assert.Equal(HttpStatusCode.NotFound, blockedSendRes.StatusCode);
+
+        // 2. Establish friendship between Alice and Bob
+        var reqRes = await aliceClient.PostAsJsonAsync("/api/friends/requests", new SendFriendRequestDto
+        {
+            TargetIdentifier = bobAuth.User.Username
+        });
+        reqRes.EnsureSuccessStatusCode();
+        var friendReq = await reqRes.Content.ReadFromJsonAsync<FriendRequestDto>();
+        Assert.NotNull(friendReq);
+
+        var acceptRes = await bobClient.PutAsync($"/api/friends/requests/{friendReq!.Id}/accept", null);
+        Assert.Equal(HttpStatusCode.NoContent, acceptRes.StatusCode);
+
+        // 3. Alice sends a message + shared URL to Bob
+        var sendRes = await aliceClient.PostAsJsonAsync("/api/chat/messages", new SendMessageRequestDto
+        {
+            ReceiverId = bobAuth.User.Id,
+            Content = "Here is the SignalR architecture guide!",
+            SharedUrl = "https://learn.microsoft.com/aspnet/core/signalr/",
+            SharedTitle = "SignalR Docs"
+        });
+        Assert.Equal(HttpStatusCode.Created, sendRes.StatusCode);
+
+        // 4. Bob sees unread count = 1, reads messages, marks read
+        var unreadRes = await bobClient.GetFromJsonAsync<UnreadCountDto>("/api/chat/unread-count");
+        Assert.NotNull(unreadRes);
+        Assert.Equal(1, unreadRes!.Count);
+
+        var historyRes = await bobClient.GetFromJsonAsync<List<DirectMessageDto>>($"/api/chat/messages/{aliceAuth.User.Id}");
+        Assert.NotNull(historyRes);
+        var message = Assert.Single(historyRes!);
+        Assert.Equal("SignalR Docs", message.SharedTitle);
+
+        var markRes = await bobClient.PostAsync($"/api/chat/messages/{aliceAuth.User.Id}/read", null);
+        Assert.Equal(HttpStatusCode.OK, markRes.StatusCode);
+
+        var afterReadRes = await bobClient.GetFromJsonAsync<UnreadCountDto>("/api/chat/unread-count");
+        Assert.Equal(0, afterReadRes!.Count);
+
+        // 5. Stranger cannot inspect Alice-Bob conversation or message either user
+        var strangerHistoryRes = await strangerClient.GetAsync($"/api/chat/messages/{aliceAuth.User.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, strangerHistoryRes.StatusCode);
     }
 }
 

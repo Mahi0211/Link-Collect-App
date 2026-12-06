@@ -115,6 +115,51 @@ namespace LinkCollect.Infrastructure.Data.Migrations
                     b.ToTable("CollectionRatings");
                 });
 
+            modelBuilder.Entity("LinkCollect.Domain.Entities.DirectMessage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("ReceiverId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SenderId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SharedLinkId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SharedTitle")
+                        .HasMaxLength(300)
+                        .HasColumnType("varchar(300)");
+
+                    b.Property<string>("SharedUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("varchar(2048)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReceiverId", "IsRead", "CreatedAt");
+
+                    b.HasIndex("SenderId", "ReceiverId", "CreatedAt");
+
+                    b.ToTable("DirectMessages");
+                });
+
             modelBuilder.Entity("LinkCollect.Domain.Entities.FriendRequest", b =>
                 {
                     b.Property<int>("Id")
@@ -468,6 +513,25 @@ namespace LinkCollect.Infrastructure.Data.Migrations
                     b.Navigation("Collection");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("LinkCollect.Domain.Entities.DirectMessage", b =>
+                {
+                    b.HasOne("LinkCollect.Domain.Entities.User", "Receiver")
+                        .WithMany()
+                        .HasForeignKey("ReceiverId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LinkCollect.Domain.Entities.User", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Receiver");
+
+                    b.Navigation("Sender");
                 });
 
             modelBuilder.Entity("LinkCollect.Domain.Entities.FriendRequest", b =>

@@ -18,6 +18,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<FriendRequest> FriendRequests => Set<FriendRequest>();
     public DbSet<Friendship> Friendships => Set<Friendship>();
     public DbSet<CollectionRating> CollectionRatings => Set<CollectionRating>();
+    public DbSet<DirectMessage> DirectMessages => Set<DirectMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -192,6 +193,28 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             entity.HasOne(r => r.User)
                 .WithMany(u => u.CollectionRatings)
                 .HasForeignKey(r => r.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // DirectMessage
+        modelBuilder.Entity<DirectMessage>(entity =>
+        {
+            entity.HasKey(m => m.Id);
+            entity.Property(m => m.Content).IsRequired().HasMaxLength(2000);
+            entity.Property(m => m.SharedUrl).HasMaxLength(2048);
+            entity.Property(m => m.SharedTitle).HasMaxLength(300);
+
+            entity.HasIndex(m => new { m.SenderId, m.ReceiverId, m.CreatedAt });
+            entity.HasIndex(m => new { m.ReceiverId, m.IsRead, m.CreatedAt });
+
+            entity.HasOne(m => m.Sender)
+                .WithMany()
+                .HasForeignKey(m => m.SenderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(m => m.Receiver)
+                .WithMany()
+                .HasForeignKey(m => m.ReceiverId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

@@ -468,6 +468,41 @@ class ApiClient {
       method: 'DELETE',
     });
   }
+
+  // Direct Messaging & Real-Time Chat Endpoints
+  getSignalRHubUrl() {
+    if (API_BASE.startsWith('http://') || API_BASE.startsWith('https://')) {
+      return `${API_BASE.replace(/\/api\/?$/, '')}/hubs/chat`;
+    }
+    return '/hubs/chat';
+  }
+
+  async getChatConversations() {
+    return await this.request('/chat/conversations');
+  }
+
+  async getChatUnreadCount() {
+    return await this.request('/chat/unread-count');
+  }
+
+  async getChatMessages(friendId, take = 50, beforeId = null) {
+    const params = new URLSearchParams({ take: String(take) });
+    if (beforeId) params.set('beforeId', String(beforeId));
+    return await this.request(`/chat/messages/${friendId}?${params.toString()}`);
+  }
+
+  async sendChatMessage(payload) {
+    return await this.request('/chat/messages', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async markChatRead(friendId) {
+    return await this.request(`/chat/messages/${friendId}/read`, {
+      method: 'POST',
+    });
+  }
 }
 
 export const api = new ApiClient();
