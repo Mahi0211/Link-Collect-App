@@ -74,11 +74,17 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             entity.Property(l => l.Title).HasMaxLength(500);
             entity.Property(l => l.Domain).HasMaxLength(255);
             entity.Property(l => l.ThumbnailUrl).HasColumnType("longtext");
+            entity.Property(l => l.CanonicalUrlHash).HasMaxLength(64);
+            entity.Property(l => l.Summary).HasColumnType("longtext");
+            entity.Property(l => l.KeyTopicsJson).HasColumnType("longtext");
+            entity.Property(l => l.SafetyStatus).HasMaxLength(32);
+            entity.Property(l => l.SafetyNotes).HasMaxLength(500);
             entity.Property(l => l.IsPublic).HasDefaultValue(false);
             entity.Property(l => l.IsDeleted).HasDefaultValue(false);
 
             entity.HasIndex(l => l.UserId);
             entity.HasIndex(l => l.CollectionId);
+            entity.HasIndex(l => new { l.UserId, l.CanonicalUrlHash });
             entity.HasIndex(l => new { l.UserId, l.IsFavorite });
             entity.HasIndex(l => new { l.UserId, l.IsReadLater });
             entity.HasIndex(l => new { l.UserId, l.IsArchived });

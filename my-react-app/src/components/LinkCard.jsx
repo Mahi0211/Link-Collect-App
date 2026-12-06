@@ -60,6 +60,13 @@ export const LinkCard = ({
   onToggleSelect,
   onShowQr,
   linkStatus,
+  safetyStatus = 'Safe',
+  safetyNotes = '',
+  summary = '',
+  keyTopics = [],
+  summarizedAt = null,
+  isAlive = null,
+  lastHttpStatus = null,
   onToggleFavorite,
   onToggleReadLater,
   onToggleWatched,
@@ -134,6 +141,30 @@ export const LinkCard = ({
           ? `Online${linkStatus.statusCode ? ` · ${linkStatus.statusCode}` : ''}`
           : `Broken · ${linkStatus.statusText || linkStatus.statusCode || 'Error'}`}
       </span>
+    </span>
+  ) : null;
+
+  const safetyBadge = safetyStatus === 'Warning' || safetyStatus === 'Caution' ? (
+    <span
+      data-testid="link-safety-badge"
+      style={{
+        padding: '2px 7px',
+        borderRadius: '5px',
+        backgroundColor: safetyStatus === 'Warning'
+          ? 'rgba(239, 68, 68, 0.14)'
+          : 'rgba(245, 158, 11, 0.14)',
+        color: safetyStatus === 'Warning' ? '#ef4444' : '#d97706',
+        fontSize: '10.5px',
+        fontWeight: '600',
+        border: `1px solid ${safetyStatus === 'Warning' ? 'rgba(239, 68, 68, 0.35)' : 'rgba(245, 158, 11, 0.35)'}`,
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '3px',
+      }}
+      title={safetyNotes || `Safety Advisory: ${safetyStatus}`}
+    >
+      <AlertTriangle size={10} />
+      <span>{safetyStatus === 'Warning' ? 'Safety Warning' : 'Verify URL'}</span>
     </span>
   ) : null;
 
@@ -214,7 +245,14 @@ export const LinkCard = ({
     rewatchWorthy,
     notes,
     customTags,
-    collectionName
+    collectionName,
+    safetyStatus,
+    safetyNotes,
+    summary,
+    keyTopics,
+    summarizedAt,
+    isAlive,
+    lastHttpStatus
   };
 
   const canDrag = !isReadOnly && Boolean(id);
@@ -504,6 +542,7 @@ export const LinkCard = ({
               </span>
             ) : null}
             {statusBadge}
+            {safetyBadge}
           </div>
 
           {/* Action Buttons */}
@@ -1221,6 +1260,7 @@ export const LinkCard = ({
                 </span>
               )}
               {statusBadge}
+              {safetyBadge}
             </div>
 
             <div>

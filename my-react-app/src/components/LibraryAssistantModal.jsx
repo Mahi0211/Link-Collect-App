@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { X, Bot, Send, Sparkles, ExternalLink, Star, Folder } from 'lucide-react';
 import { themes } from '../utils/themes';
 import { answerLibraryQuestion, getFaviconUrl, getDomainName, toSafeHttpUrl } from '../utils/linkUtils';
+import { api } from '../utils/api';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 
 const SUGGESTED_PROMPTS = [
@@ -23,6 +24,7 @@ export function LibraryAssistantModal({
   const isDark = theme === 'dark';
 
   const [input, setInput] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
   const [messages, setMessages] = useState([
     {
       id: 'welcome',
@@ -44,17 +46,50 @@ export function LibraryAssistantModal({
 
   if (!isOpen) return null;
 
-  const submitQuestion = (rawQuestion) => {
+  const submitQuestion = async (rawQuestion) => {
     const trimmed = String(rawQuestion || '').trim();
     if (!trimmed) return;
 
-    const reply = answerLibraryQuestion(trimmed, links, collections);
+    const userMsgId = `u-${Date.now()}`;
+    setMessages((prev) => [...prev, { id: userMsgId, role: 'user', summary: trimmed }]);
+    setInput('');
+
+    let reply = answerLibraryQuestion(trimmed, links, collections);
+
+    if (api.isAuthenticated()) {
+      setIsSearching(true);
+      try {
+        const hits = await api.semanticSearch(trimmed, 8);
+        if (Array.isArray(hits) && hits.length > 0) {
+          const linkById = new Map(links.filter((l) => l?.id).map((l) => [l.id, l]));
+          const hydratedLinks = hits.map((h) => {
+            const hitLink = h?.link || h;
+            const existing = hitLink?.id ? linkById.get(hitLink.id) : null;
+            return existing
+              ? { ...existing, matchedSignals: h.matchedSignals || [], semanticScore: h.score }
+              : { ...hitLink, matchedSignals: h.matchedSignals || [], semanticScore: h.score };
+          });
+          const topSignals = Array.from(
+            new Set(hits.flatMap((h) => Array.isArray(h?.matchedSignals) ? h.matchedSignals : []))
+          ).slice(0, 6);
+          reply = {
+            ...reply,
+            summary: `Found ${hits.length} ranked ${hits.length === 1 ? 'match' : 'matches'} across your library using hybrid semantic search (BM25 + synonyms + intent).`,
+            links: hydratedLinks,
+            pills: Array.from(new Set([...(reply.pills || []), ...topSignals])),
+          };
+        }
+      } catch {
+        // Keep fast local answer fallback
+      } finally {
+        setIsSearching(false);
+      }
+    }
+
     setMessages((prev) => [
       ...prev,
-      { id: `u-${Date.now()}`, role: 'user', summary: trimmed },
       { id: `a-${Date.now() + 1}`, role: 'assistant', ...reply },
     ]);
-    setInput('');
   };
 
   return (
@@ -146,7 +181,7 @@ export function LibraryAssistantModal({
             <button
               key={prompt}
               type="button"
-              onClick={() => submitQuestion(prompt)}
+              onClick={() => !isSearching && submitQuestion(prompt)}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',

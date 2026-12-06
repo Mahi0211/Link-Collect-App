@@ -97,3 +97,37 @@ public class PagedResult<T>
     public bool HasPreviousPage { get; set; }
     public bool HasNextPage { get; set; }
 }
+
+public class UrlSafetyDto
+{
+    public string Url { get; set; } = string.Empty;
+    public string Status { get; set; } = "Safe"; // "Safe" | "Caution" | "Warning"
+    public List<string> Warnings { get; set; } = new();
+    public string Notes { get; set; } = string.Empty;
+}
+
+public class LinkSummaryDto
+{
+    public int LinkId { get; set; }
+    public string Url { get; set; } = string.Empty;
+    public string Summary { get; set; } = string.Empty;
+    public List<string> KeyTopics { get; set; } = new();
+    public int ReadingMinutes { get; set; } = 1;
+    public DateTime SummarizedAt { get; set; }
+    public bool FromCache { get; set; }
+}
+
+public class HealthScanResultDto
+{
+    public int CheckedCount { get; set; }
+    public int AliveCount { get; set; }
+    public int BrokenCount { get; set; }
+    public List<LinkStatusDto> Results { get; set; } = new();
+}
+
+public class SemanticSearchHitDto
+{
+    public LinkDto Link { get; set; } = null!;
+    public double Score { get; set; }
+    public List<string> MatchedSignals { get; set; } = new();
+}

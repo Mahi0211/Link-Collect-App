@@ -15,6 +15,20 @@ public class StubMetadataService : IMetadataService
 
     public Task<LinkStatusDto> CheckLinkStatusAsync(string url, int linkId = 0, CancellationToken cancellationToken = default)
         => Task.FromResult(new LinkStatusDto { LinkId = linkId, Url = url, StatusCode = 200, IsAlive = true, StatusText = "Active" });
+
+    public UrlSafetyDto EvaluateUrlSafety(string url) => new MetadataService().EvaluateUrlSafety(url);
+
+    public Task<LinkSummaryDto> SummarizeUrlAsync(string url, int linkId = 0, string? fallbackTitle = null, string? fallbackNotes = null, CancellationToken cancellationToken = default)
+        => Task.FromResult(new LinkSummaryDto
+        {
+            LinkId = linkId,
+            Url = url,
+            Summary = $"• Summary for {fallbackTitle ?? url}",
+            KeyTopics = ["architecture", "guide"],
+            ReadingMinutes = 2,
+            SummarizedAt = DateTime.UtcNow,
+            FromCache = false
+        });
 }
 
 public class LinkServiceTests
@@ -442,5 +456,124 @@ public class LinkServiceTests
 
         var nonDup = await service.CheckDuplicateAsync(1, "https://react.dev/reference");
         Assert.False(nonDup.Exists);
+    }
+
+    [Fact]
+    public async Task CreateLinkAsync_ComputesCanonicalHashAndSafetyStatus()
+    {
+        using var context = CreateDbContext(nameof(CreateLinkAsync_ComputesCanonicalHashAndSafetyStatus));
+        var service = new LinkService(context, new StubMetadataService());
+
+        var created = await service.CreateLinkAsync(1, new CreateLinkDto
+        {
+            Url = "http://198.51.100.50/setup?utm_source=newsletter",
+            Title = "Raw IP Setup"
+        });
+
+        Assert.Equal("Warning", created.SafetyStatus);
+        Assert.False(string.IsNullOrWhiteSpace(created.SafetyNotes));
+
+        var saved = await context.Links.FindAsync(created.Id);
+        Assert.NotNull(saved);
+        Assert.False(string.IsNullOrWhiteSpace(saved!.CanonicalUrlHash));
+        Assert.Equal(
+            LinkService.ComputeCanonicalUrlHash("http://198.51.100.50/setup?fbclid=xyz"),
+            saved.CanonicalUrlHash
+        );
+    }
+
+    [Fact]
+    public async Task SummarizeLinkAsync_CachesSummaryAndSupportsForceRefresh()
+    {
+        using var context = CreateDbContext(nameof(SummarizeLinkAsync_CachesSummaryAndSupportsForceRefresh));
+        context.Links.Add(new LinkItem
+        {
+            Id = 21,
+            UserId = 1,
+            Url = "https://docs.example.com/architecture",
+            Title = "Distributed Systems Guide",
+            Notes = "Notes on queues and retries.",
+            Domain = "docs.example.com"
+        });
+        await context.SaveChangesAsync();
+
+        var service = new LinkService(context, new StubMetadataService());
+
+        var first = await service.SummarizeLinkAsync(1, 21, forceRefresh: false);
+        Assert.False(first.FromCache);
+        Assert.Contains("Distributed Systems Guide", first.Summary);
+
+        var cached = await service.SummarizeLinkAsync(1, 21, forceRefresh: false);
+        Assert.True(cached.FromCache);
+        Assert.Equal(first.Summary, cached.Summary);
+
+        var refreshed = await service.SummarizeLinkAsync(1, 21, forceRefresh: true);
+        Assert.False(refreshed.FromCache);
+    }
+
+    [Fact]
+    public async Task SemanticSearchAsync_ExpandsSynonymsAndAppliesIntentFilters()
+    {
+        using var context = CreateDbContext(nameof(SemanticSearchAsync_ExpandsSynonymsAndAppliesIntentFilters));
+        context.Links.AddRange(
+            new LinkItem
+            {
+                Id = 31,
+                UserId = 1,
+                Url = "https://kubernetes.io/docs/concepts/workloads/",
+                Title = "Kubernetes Container Deployment Guide",
+                Notes = "Cluster pods, rolling updates, and orchestration checklists.",
+                Domain = "kubernetes.io",
+                IsFavorite = true,
+                Watched = false
+            },
+            new LinkItem
+            {
+                Id = 32,
+                UserId = 1,
+                Url = "https://css-tricks.com/snippets/css/complete-guide-grid/",
+                Title = "CSS Grid Layout Cookbook",
+                Notes = "Frontend visual grid patterns.",
+                Domain = "css-tricks.com",
+                IsFavorite = true,
+                Watched = true
+            }
+        );
+        await context.SaveChangesAsync();
+
+        var service = new LinkService(context, new StubMetadataService());
+        var hits = await service.SemanticSearchAsync(1, "unread favorite k8s cluster", limit: 10);
+
+        Assert.Single(hits);
+        Assert.Equal(31, hits[0].Link.Id);
+        Assert.True(hits[0].Score > 0);
+    }
+
+    [Fact]
+    public async Task RunHealthScanAsync_UpdatesLinkHealthPersistenceColumns()
+    {
+        using var context = CreateDbContext(nameof(RunHealthScanAsync_UpdatesLinkHealthPersistenceColumns));
+        context.Links.Add(new LinkItem
+        {
+            Id = 41,
+            UserId = 1,
+            Url = "https://example.org/docs",
+            Title = "Example Docs",
+            Domain = "example.org"
+        });
+        await context.SaveChangesAsync();
+
+        var service = new LinkService(context, new StubMetadataService());
+        var scan = await service.RunHealthScanAsync(1, collectionId: null, maxLinks: 10);
+
+        Assert.Equal(1, scan.CheckedCount);
+        Assert.Equal(1, scan.AliveCount);
+        Assert.Equal(0, scan.BrokenCount);
+
+        var updated = await context.Links.FindAsync(41);
+        Assert.NotNull(updated);
+        Assert.True(updated!.IsAlive);
+        Assert.Equal(200, updated.LastHttpStatus);
+        Assert.NotNull(updated.LastCheckedAt);
     }
 }

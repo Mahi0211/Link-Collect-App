@@ -48,4 +48,9 @@ public interface ILinkService
     Task<List<TagSummaryDto>> GetUserTagsAsync(int userId, CancellationToken cancellationToken = default);
     Task<TagRenameResultDto> RenameOrMergeTagAsync(int userId, RenameOrMergeTagDto request, CancellationToken cancellationToken = default);
     Task<TagDeleteResultDto> DeleteTagAsync(int userId, string tagName, CancellationToken cancellationToken = default);
+
+    Task RecordLinkStatusAsync(int userId, LinkStatusDto status, CancellationToken cancellationToken = default);
+    Task<LinkSummaryDto> SummarizeLinkAsync(int userId, int linkId, bool forceRefresh = false, CancellationToken cancellationToken = default);
+    Task<HealthScanResultDto> RunHealthScanAsync(int userId, int? collectionId = null, int maxLinks = 25, CancellationToken cancellationToken = default);
+    Task<List<SemanticSearchHitDto>> SemanticSearchAsync(int userId, string query, int limit = 24, CancellationToken cancellationToken = default);
 }

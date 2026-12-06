@@ -24,6 +24,7 @@ if (!string.IsNullOrEmpty(port))
 // Add Application & Infrastructure Layers
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddHostedService<LinkCollect.Api.Services.LinkEnrichmentWorker>();
 builder.Services.AddMemoryCache();
 
 // Add Controllers

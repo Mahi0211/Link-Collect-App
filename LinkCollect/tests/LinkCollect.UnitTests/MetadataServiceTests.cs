@@ -47,4 +47,69 @@ public class MetadataServiceTests
         Assert.Equal("nonexistent.invalid", metadata.Domain);
         Assert.Null(metadata.Favicon);
     }
+
+    [Theory]
+    [InlineData("https://react.dev/learn", "Safe")]
+    [InlineData("http://docs.python.org/3/", "Caution")]
+    [InlineData("https://xn--pple-43d.com/login", "Warning")]
+    [InlineData("http://198.51.100.10/login", "Warning")]
+    [InlineData("https://user:pass@evil.example.com/auth", "Warning")]
+    public void EvaluateUrlSafety_ClassifiesSafeCautionAndWarningUrls(string targetUrl, string expectedStatus)
+    {
+        var service = new MetadataService();
+        var result = service.EvaluateUrlSafety(targetUrl);
+
+        Assert.Equal(expectedStatus, result.Status);
+    }
+
+    [Fact]
+    public void BuildExtractiveSummary_ExtractsTopSentencesAndKeyTopics()
+    {
+        var text = "PostgreSQL indexing dramatically improves analytical query throughput on large bookmark collections. " +
+                   "Short filler phrase. " +
+                   "Composite B-tree indexes accelerate canonical URL hash lookups during import deduplication workflows. " +
+                   "Proper connection pooling prevents memory spikes when background workers execute health checks.";
+
+        var summary = MetadataService.BuildExtractiveSummary(
+            linkId: 7,
+            cleanUrl: "https://db.example.org/postgres-indexing",
+            sourceText: text,
+            fallbackTitle: "PostgreSQL Indexing Guide",
+            domain: "db.example.org"
+        );
+
+        Assert.Equal(7, summary.LinkId);
+        Assert.False(string.IsNullOrWhiteSpace(summary.Summary));
+        Assert.Contains("PostgreSQL", summary.Summary, StringComparison.OrdinalIgnoreCase);
+        Assert.NotEmpty(summary.KeyTopics);
+        Assert.True(summary.ReadingMinutes >= 1);
+    }
+
+    [Fact]
+    public async Task SummarizeUrlAsync_PrivateLoopbackUrl_ThrowsBadRequestException()
+    {
+        var service = new MetadataService();
+        await Assert.ThrowsAsync<BadRequestException>(() => service.SummarizeUrlAsync(
+            "http://127.0.0.1:8080/internal-admin",
+            linkId: 99,
+            fallbackTitle: "Local Dashboard",
+            fallbackNotes: "Internal monitoring panel documentation."
+        ));
+    }
+
+    [Fact]
+    public async Task SummarizeUrlAsync_UnreachablePublicUrl_FallsBackToTitleAndNotes()
+    {
+        var service = new MetadataService();
+        var summary = await service.SummarizeUrlAsync(
+            "https://nonexistent.invalid/architecture-notes",
+            linkId: 99,
+            fallbackTitle: "Distributed Caching Guide",
+            fallbackNotes: "Write-through caching strategies preserve freshness while reducing primary database read pressure."
+        );
+
+        Assert.Equal(99, summary.LinkId);
+        Assert.Contains("Write-through caching strategies", summary.Summary);
+        Assert.NotEmpty(summary.KeyTopics);
+    }
 }

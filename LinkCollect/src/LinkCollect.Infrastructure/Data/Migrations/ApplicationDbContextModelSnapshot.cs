@@ -187,6 +187,10 @@ namespace LinkCollect.Infrastructure.Data.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CanonicalUrlHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<int?>("CollectionId")
                         .HasColumnType("int");
 
@@ -200,6 +204,9 @@ namespace LinkCollect.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)");
+
+                    b.Property<bool?>("IsAlive")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<bool>("IsArchived")
                         .HasColumnType("tinyint(1)");
@@ -220,6 +227,15 @@ namespace LinkCollect.Infrastructure.Data.Migrations
                     b.Property<bool>("IsReadLater")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<string>("KeyTopicsJson")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("LastCheckedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("LastHttpStatus")
+                        .HasColumnType("int");
+
                     b.Property<string>("Notes")
                         .IsRequired()
                         .HasColumnType("longtext");
@@ -233,6 +249,20 @@ namespace LinkCollect.Infrastructure.Data.Migrations
 
                     b.Property<bool>("RewatchWorthy")
                         .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("SafetyNotes")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("SafetyStatus")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<DateTime?>("SummarizedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Summary")
+                        .HasColumnType("longtext");
 
                     b.Property<string>("ThumbnailUrl")
                         .HasColumnType("longtext");
@@ -265,6 +295,8 @@ namespace LinkCollect.Infrastructure.Data.Migrations
                     b.HasIndex("UserId");
 
                     b.HasIndex("CollectionId", "IsPublic");
+
+                    b.HasIndex("UserId", "CanonicalUrlHash");
 
                     b.HasIndex("UserId", "Domain");
 

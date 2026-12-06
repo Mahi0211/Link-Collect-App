@@ -1,3 +1,7 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using LinkCollect.Application.Common.Exceptions;
 using LinkCollect.Application.Common.Interfaces;
@@ -10,11 +14,16 @@ public class LinkService : ILinkService
 {
     private readonly IApplicationDbContext _context;
     private readonly IMetadataService _metadataService;
+    private readonly ILinkEnrichmentQueue? _enrichmentQueue;
 
-    public LinkService(IApplicationDbContext context, IMetadataService metadataService)
+    public LinkService(
+        IApplicationDbContext context,
+        IMetadataService metadataService,
+        ILinkEnrichmentQueue? enrichmentQueue = null)
     {
         _context = context;
         _metadataService = metadataService;
+        _enrichmentQueue = enrichmentQueue;
     }
 
     public async Task<List<LinkDto>> GetUserLinksAsync(
@@ -235,11 +244,17 @@ public class LinkService : ILinkService
             collectionId = col.Id;
         }
 
+        var canonicalHash = ComputeCanonicalUrlHash(url);
+        var safety = _metadataService.EvaluateUrlSafety(url);
+
         var linkItem = new LinkItem
         {
             UserId = userId,
             CollectionId = collectionId,
             Url = url,
+            CanonicalUrlHash = canonicalHash,
+            SafetyStatus = safety.Status,
+            SafetyNotes = safety.Notes,
             Title = title,
             Domain = domain,
             Notes = request.Notes?.Trim() ?? string.Empty,
@@ -267,6 +282,11 @@ public class LinkService : ILinkService
             await _context.SaveChangesAsync(cancellationToken);
         }
 
+        if (_enrichmentQueue != null)
+        {
+            await _enrichmentQueue.QueueLinkEnrichmentAsync(linkItem.Id, cancellationToken);
+        }
+
         // Reload with navigation properties
         return await GetLinkByIdAsync(userId, linkItem.Id, cancellationToken);
     }
@@ -291,6 +311,16 @@ public class LinkService : ILinkService
             urlChanged = !string.Equals(trimmedUrl, linkItem.Url, StringComparison.OrdinalIgnoreCase);
             linkItem.Url = trimmedUrl;
             linkItem.Domain = ExtractDomain(linkItem.Url);
+            linkItem.CanonicalUrlHash = ComputeCanonicalUrlHash(trimmedUrl);
+            var updatedSafety = _metadataService.EvaluateUrlSafety(trimmedUrl);
+            linkItem.SafetyStatus = updatedSafety.Status;
+            linkItem.SafetyNotes = updatedSafety.Notes;
+            if (urlChanged)
+            {
+                linkItem.Summary = null;
+                linkItem.KeyTopicsJson = null;
+                linkItem.SummarizedAt = null;
+            }
         }
 
         if (request.Title != null)
@@ -595,11 +625,15 @@ public class LinkService : ILinkService
                 var domain = ExtractDomain(url);
                 var title = GetFallbackTitle(url, domain);
 
+                var urlSafety = _metadataService.EvaluateUrlSafety(url);
                 linksToInsert.Add(new LinkItem
                 {
                     UserId = userId,
                     CollectionId = collection.Id,
                     Url = url,
+                    CanonicalUrlHash = ComputeCanonicalUrlHash(url),
+                    SafetyStatus = urlSafety.Status,
+                    SafetyNotes = urlSafety.Notes,
                     Title = title,
                     Domain = domain,
                     CreatedAt = now,
@@ -627,6 +661,7 @@ public class LinkService : ILinkService
         var normalized = rawUrl.Trim().TrimEnd('/');
         var altSlash = normalized + "/";
         var canonical = CanonicalizeUrlForDuplicateCheck(rawUrl);
+        var canonicalHash = ComputeCanonicalUrlHash(rawUrl);
         var youtubeId = canonical.YouTubeId;
         var hasYouTubeId = !string.IsNullOrEmpty(youtubeId);
         var youtubeLookupToken = youtubeId ?? string.Empty;
@@ -640,7 +675,8 @@ public class LinkService : ILinkService
             .Include(l => l.Collection)
             .Include(l => l.LinkTags).ThenInclude(lt => lt.Tag)
             .Where(l => l.UserId == userId && !l.IsDeleted &&
-                (l.Url == normalized ||
+                ((!string.IsNullOrEmpty(canonicalHash) && l.CanonicalUrlHash == canonicalHash) ||
+                 l.Url == normalized ||
                  l.Url == altSlash ||
                  candidateDomains.Contains(l.Domain.ToLower()) ||
                  (hasYouTubeId && l.Url.Contains(youtubeLookupToken))))
@@ -1118,11 +1154,15 @@ public class LinkService : ILinkService
                 ? item.ThumbnailUrl.Trim()
                 : (item.ThumbnailUrl == string.Empty ? string.Empty : null);
 
+            var safety = _metadataService.EvaluateUrlSafety(normalizedUrl);
             var link = new LinkItem
             {
                 UserId = userId,
                 CollectionId = colId,
                 Url = normalizedUrl,
+                CanonicalUrlHash = ComputeCanonicalUrlHash(normalizedUrl),
+                SafetyStatus = safety.Status,
+                SafetyNotes = safety.Notes,
                 Title = title,
                 Domain = domain,
                 Notes = item.Notes?.Trim() ?? string.Empty,
@@ -1546,6 +1586,15 @@ public class LinkService : ILinkService
             IsArchived = l.IsArchived,
             IsDeleted = l.IsDeleted,
             DeletedAt = l.DeletedAt,
+            CanonicalUrlHash = l.CanonicalUrlHash,
+            Summary = l.Summary,
+            KeyTopics = DeserializeKeyTopics(l.KeyTopicsJson),
+            SummarizedAt = l.SummarizedAt,
+            IsAlive = l.IsAlive,
+            LastHttpStatus = l.LastHttpStatus,
+            LastCheckedAt = l.LastCheckedAt,
+            SafetyStatus = l.SafetyStatus,
+            SafetyNotes = l.SafetyNotes,
             Rating = l.Rating,
             Review = l.Review,
             Watched = l.Watched,
@@ -1605,5 +1654,312 @@ public class LinkService : ILinkService
         {
             return null;
         }
+    }
+
+    public static string? ComputeCanonicalUrlHash(string rawUrl)
+    {
+        var key = CanonicalizeUrlForDuplicateCheck(rawUrl).Key;
+        if (string.IsNullOrWhiteSpace(key)) return null;
+        var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(key));
+        return Convert.ToHexString(hashBytes).ToLowerInvariant();
+    }
+
+    private static List<string> DeserializeKeyTopics(string? keyTopicsJson)
+    {
+        if (string.IsNullOrWhiteSpace(keyTopicsJson)) return new List<string>();
+        try
+        {
+            return JsonSerializer.Deserialize<List<string>>(keyTopicsJson) ?? new List<string>();
+        }
+        catch
+        {
+            return new List<string>();
+        }
+    }
+
+    public async Task RecordLinkStatusAsync(int userId, LinkStatusDto status, CancellationToken cancellationToken = default)
+    {
+        if (status == null || status.LinkId <= 0) return;
+
+        var link = await _context.Links
+            .FirstOrDefaultAsync(l => l.Id == status.LinkId && l.UserId == userId && !l.IsDeleted, cancellationToken);
+        if (link == null) return;
+
+        link.IsAlive = status.IsAlive;
+        link.LastHttpStatus = status.StatusCode;
+        link.LastCheckedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<LinkSummaryDto> SummarizeLinkAsync(int userId, int linkId, bool forceRefresh = false, CancellationToken cancellationToken = default)
+    {
+        var link = await _context.Links
+            .FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId && !l.IsDeleted, cancellationToken);
+
+        if (link == null)
+        {
+            throw new NotFoundException("Link not found.");
+        }
+
+        if (!forceRefresh && !string.IsNullOrWhiteSpace(link.Summary) && link.SummarizedAt.HasValue)
+        {
+            var topics = DeserializeKeyTopics(link.KeyTopicsJson);
+            return new LinkSummaryDto
+            {
+                LinkId = link.Id,
+                Url = link.Url,
+                Summary = link.Summary,
+                KeyTopics = topics,
+                ReadingMinutes = Math.Max(1, topics.Count),
+                SummarizedAt = link.SummarizedAt.Value,
+                FromCache = true
+            };
+        }
+
+        var generated = await _metadataService.SummarizeUrlAsync(link.Url, link.Id, link.Title, link.Notes, cancellationToken);
+        link.Summary = generated.Summary;
+        link.KeyTopicsJson = JsonSerializer.Serialize(generated.KeyTopics);
+        link.SummarizedAt = generated.SummarizedAt;
+        link.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return generated;
+    }
+
+    public async Task<HealthScanResultDto> RunHealthScanAsync(int userId, int? collectionId = null, int maxLinks = 25, CancellationToken cancellationToken = default)
+    {
+        var safeLimit = Math.Clamp(maxLinks, 1, 50);
+        var query = _context.Links
+            .Where(l => l.UserId == userId && !l.IsDeleted && !l.IsArchived);
+
+        if (collectionId.HasValue && collectionId.Value > 0)
+        {
+            query = query.Where(l => l.CollectionId == collectionId.Value);
+        }
+
+        var targets = await query
+            .OrderBy(l => l.LastCheckedAt ?? DateTime.MinValue)
+            .ThenByDescending(l => l.CreatedAt)
+            .Take(safeLimit)
+            .ToListAsync(cancellationToken);
+
+        if (targets.Count == 0)
+        {
+            return new HealthScanResultDto();
+        }
+
+        var results = new List<LinkStatusDto>(targets.Count);
+        using var gate = new SemaphoreSlim(4, 4);
+        var now = DateTime.UtcNow;
+
+        var tasks = targets.Select(async link =>
+        {
+            await gate.WaitAsync(cancellationToken);
+            try
+            {
+                LinkStatusDto status;
+                try
+                {
+                    status = await _metadataService.CheckLinkStatusAsync(link.Url, link.Id, cancellationToken);
+                }
+                catch
+                {
+                    status = new LinkStatusDto
+                    {
+                        LinkId = link.Id,
+                        Url = link.Url,
+                        StatusCode = 0,
+                        IsAlive = false,
+                        ResponseTimeMs = 0,
+                        StatusText = "Blocked/Invalid"
+                    };
+                }
+
+                var safety = _metadataService.EvaluateUrlSafety(link.Url);
+                return (Link: link, Status: status, Safety: safety);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }).ToList();
+
+        var checkedItems = await Task.WhenAll(tasks);
+
+        foreach (var entry in checkedItems)
+        {
+            entry.Link.IsAlive = entry.Status.IsAlive;
+            entry.Link.LastHttpStatus = entry.Status.StatusCode;
+            entry.Link.LastCheckedAt = now;
+            entry.Link.SafetyStatus = entry.Safety.Status;
+            entry.Link.SafetyNotes = entry.Safety.Notes;
+            results.Add(entry.Status);
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return new HealthScanResultDto
+        {
+            CheckedCount = results.Count,
+            AliveCount = results.Count(r => r.IsAlive),
+            BrokenCount = results.Count(r => !r.IsAlive),
+            Results = results
+        };
+    }
+
+    private static readonly Dictionary<string, string[]> SemanticSynonyms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["js"] = ["javascript", "node", "ecmascript", "react", "frontend"],
+        ["javascript"] = ["js", "es6", "react", "frontend", "web"],
+        ["ts"] = ["typescript", "type"],
+        ["typescript"] = ["ts", "javascript"],
+        ["ml"] = ["machine learning", "ai", "neural", "model"],
+        ["ai"] = ["artificial intelligence", "llm", "machine learning", "ml", "gpt"],
+        ["css"] = ["tailwind", "styling", "design", "ui"],
+        ["ui"] = ["ux", "design", "figma", "css", "interface"],
+        ["doc"] = ["documentation", "docs", "guide", "reference", "tutorial"],
+        ["docs"] = ["documentation", "guide", "manual", "reference"],
+        ["vid"] = ["video", "youtube", "watch", "stream", "shorts"],
+        ["video"] = ["youtube", "shorts", "watch", "stream", "vimeo"],
+        ["py"] = ["python", "django", "fastapi"],
+        ["db"] = ["database", "sql", "mysql", "postgres", "efcore"],
+        ["auth"] = ["authentication", "jwt", "oauth", "security", "login"]
+    };
+
+    public async Task<List<SemanticSearchHitDto>> SemanticSearchAsync(int userId, string query, int limit = 24, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return new List<SemanticSearchHitDto>();
+        }
+
+        var safeLimit = Math.Clamp(limit, 1, 50);
+        var normalizedQuery = query.Trim().ToLowerInvariant();
+        var baseTokens = Regex.Matches(normalizedQuery, @"[a-z0-9+#._-]{2,}")
+            .Select(m => m.Value)
+            .Distinct()
+            .ToList();
+
+        var wantUnread = normalizedQuery.Contains("unread") || normalizedQuery.Contains("unwatched");
+        var wantFavorite = normalizedQuery.Contains("favorite") || normalizedQuery.Contains("starred");
+        var wantVideo = normalizedQuery.Contains("video") || normalizedQuery.Contains("youtube");
+        var wantTopRated = normalizedQuery.Contains("top") || normalizedQuery.Contains("best") || normalizedQuery.Contains("4+") || normalizedQuery.Contains("5 star");
+
+        var intentNoise = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "find", "show", "links", "bookmark", "bookmarks", "with", "about", "that", "from", "saved",
+            "unread", "unwatched", "favorite", "favorites", "starred", "best", "top"
+        };
+
+        var queryTerms = baseTokens.Where(t => !intentNoise.Contains(t)).ToList();
+        var expandedTerms = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var term in queryTerms)
+        {
+            expandedTerms[term] = 1.0;
+            if (SemanticSynonyms.TryGetValue(term, out var syns))
+            {
+                foreach (var syn in syns)
+                {
+                    expandedTerms.TryAdd(syn, 0.65);
+                }
+            }
+        }
+
+        var links = await _context.Links
+            .AsNoTracking()
+            .Include(l => l.Collection)
+            .Include(l => l.LinkTags).ThenInclude(lt => lt.Tag)
+            .Where(l => l.UserId == userId && !l.IsDeleted && !l.IsArchived)
+            .ToListAsync(cancellationToken);
+
+        var hits = new List<SemanticSearchHitDto>();
+        foreach (var link in links)
+        {
+            if (wantUnread && link.Watched) continue;
+            if (wantFavorite && !link.IsFavorite) continue;
+
+            var domain = link.Domain ?? string.Empty;
+            var isVideoLink = domain.Contains("youtube", StringComparison.OrdinalIgnoreCase) ||
+                              domain.Contains("youtu.be", StringComparison.OrdinalIgnoreCase) ||
+                              domain.Contains("vimeo", StringComparison.OrdinalIgnoreCase);
+            if (wantVideo && !isVideoLink) continue;
+            if (wantTopRated && link.Rating < 4) continue;
+
+            double score = 0;
+            var signals = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            var titleLower = (link.Title ?? string.Empty).ToLowerInvariant();
+            var domainLower = (link.Domain ?? string.Empty).ToLowerInvariant();
+            var notesLower = (link.Notes ?? string.Empty).ToLowerInvariant();
+            var summaryLower = (link.Summary ?? string.Empty).ToLowerInvariant();
+            var reviewLower = (link.Review ?? string.Empty).ToLowerInvariant();
+            var urlLower = (link.Url ?? string.Empty).ToLowerInvariant();
+            var tagsList = link.LinkTags.Where(lt => lt.Tag != null).Select(lt => lt.Tag!.Name.ToLowerInvariant()).ToList();
+            var tagsJoined = string.Join(" ", tagsList);
+
+            if (expandedTerms.Count == 0 && (wantUnread || wantFavorite || wantVideo || wantTopRated))
+            {
+                score += 2.0;
+                signals.Add("intent filter");
+            }
+
+            foreach (var (term, weight) in expandedTerms)
+            {
+                if (titleLower.Contains(term, StringComparison.Ordinal))
+                {
+                    score += 3.0 * weight;
+                    signals.Add($"title:{term}");
+                }
+                if (tagsJoined.Contains(term, StringComparison.Ordinal))
+                {
+                    score += 2.6 * weight;
+                    signals.Add($"tag:{term}");
+                }
+                if (domainLower.Contains(term, StringComparison.Ordinal))
+                {
+                    score += 2.0 * weight;
+                    signals.Add($"domain:{term}");
+                }
+                if (summaryLower.Contains(term, StringComparison.Ordinal))
+                {
+                    score += 1.8 * weight;
+                    signals.Add($"summary:{term}");
+                }
+                if (notesLower.Contains(term, StringComparison.Ordinal))
+                {
+                    score += 1.5 * weight;
+                    signals.Add($"notes:{term}");
+                }
+                if (reviewLower.Contains(term, StringComparison.Ordinal))
+                {
+                    score += 1.2 * weight;
+                    signals.Add($"review:{term}");
+                }
+                if (urlLower.Contains(term, StringComparison.Ordinal))
+                {
+                    score += 1.0 * weight;
+                    signals.Add($"url:{term}");
+                }
+            }
+
+            if (score <= 0) continue;
+
+            // Quality & intent affinity boost
+            score += (link.Rating * 0.15) + (link.IsFavorite ? 0.25 : 0) + (wantTopRated && link.Rating >= 4 ? 1.0 : 0);
+
+            hits.Add(new SemanticSearchHitDto
+            {
+                Link = MapToDto(link),
+                Score = Math.Round(score, 2),
+                MatchedSignals = signals.Take(5).ToList()
+            });
+        }
+
+        return hits
+            .OrderByDescending(h => h.Score)
+            .ThenByDescending(h => h.Link.CreatedAt)
+            .Take(safeLimit)
+            .ToList();
     }
 }

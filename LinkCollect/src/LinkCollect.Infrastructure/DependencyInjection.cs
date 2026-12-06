@@ -76,6 +76,8 @@ public static class DependencyInjection
         services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
         services.AddScoped<IPasswordHasher, PasswordHasher>();
         services.AddScoped<ITokenService, TokenService>();
+        services.AddSingleton<LinkEnrichmentQueue>();
+        services.AddSingleton<ILinkEnrichmentQueue>(provider => provider.GetRequiredService<LinkEnrichmentQueue>());
         services.AddScoped<DbSeeder>();
 
         return services;

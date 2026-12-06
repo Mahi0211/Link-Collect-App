@@ -19,6 +19,16 @@ public class LinkItem
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAt { get; set; }
 
+    public string? CanonicalUrlHash { get; set; }
+    public string? Summary { get; set; }
+    public string? KeyTopicsJson { get; set; }
+    public DateTime? SummarizedAt { get; set; }
+    public bool? IsAlive { get; set; }
+    public int? LastHttpStatus { get; set; }
+    public DateTime? LastCheckedAt { get; set; }
+    public string? SafetyStatus { get; set; }
+    public string? SafetyNotes { get; set; }
+
     public int Rating { get; set; }
     public string Review { get; set; } = string.Empty;
     public bool Watched { get; set; }

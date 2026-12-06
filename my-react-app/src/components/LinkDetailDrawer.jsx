@@ -47,7 +47,8 @@ export const LinkDetailDrawer = ({
   theme = 'dark',
   onShowToast,
   onShowQr,
-  onStatusChecked
+  onStatusChecked,
+  onSummaryGenerated
 }) => {
   const colors = themes[theme] || themes.dark;
   const isDark = theme === 'dark';
@@ -70,11 +71,34 @@ export const LinkDetailDrawer = ({
   const [watchCount, setWatchCount] = useState(item?.watchCount || (item?.watched ? 1 : 0));
   const [rewatchWorthy, setRewatchWorthy] = useState(item?.rewatchWorthy || false);
 
-  // Health check, Markdown preview, and delete confirmation states
+  // Health check, Summarization, Markdown preview, and delete confirmation states
   const [healthStatus, setHealthStatus] = useState(null);
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
+  const [summaryText, setSummaryText] = useState(item?.summary || '');
+  const [keyTopics, setKeyTopics] = useState(Array.isArray(item?.keyTopics) ? item.keyTopics : []);
+  const [summarizedAt, setSummarizedAt] = useState(item?.summarizedAt || null);
+  const [isSummarizing, setIsSummarizing] = useState(false);
   const [isMarkdownPreview, setIsMarkdownPreview] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const generateSummary = async (refresh = false) => {
+    if (!item?.id || isSummarizing) return;
+    setIsSummarizing(true);
+    try {
+      const res = await api.summarizeLink(item.id, refresh);
+      if (res) {
+        setSummaryText(res.summary || '');
+        setKeyTopics(Array.isArray(res.keyTopics) ? res.keyTopics : []);
+        setSummarizedAt(res.summarizedAt || new Date().toISOString());
+        if (onSummaryGenerated) onSummaryGenerated(item.id, res);
+        if (onShowToast) onShowToast(res.fromCache ? 'Loaded cached summary' : 'Extractive summary generated!');
+      }
+    } catch (err) {
+      if (onShowToast) onShowToast(err?.message || 'Unable to summarize this page right now.');
+    } finally {
+      setIsSummarizing(false);
+    }
+  };
 
   useDialogA11y(isOpen && Boolean(item), onClose);
 
@@ -133,7 +157,22 @@ export const LinkDetailDrawer = ({
       setWatched(item.watched || false);
       setWatchCount(item.watchCount || (item.watched ? 1 : 0));
       setRewatchWorthy(item.rewatchWorthy || false);
-      setHealthStatus(null);
+      setHealthStatus(
+        item.isAlive !== null && item.isAlive !== undefined
+          ? {
+              linkId: item.id,
+              url: item.url,
+              isAlive: item.isAlive,
+              statusCode: item.lastHttpStatus ?? (item.isAlive ? 200 : 0),
+              statusText: item.isAlive
+                ? 'Active'
+                : (item.lastHttpStatus ? `HTTP ${item.lastHttpStatus}` : 'Unreachable'),
+            }
+          : null
+      );
+      setSummaryText(item.summary || '');
+      setKeyTopics(Array.isArray(item.keyTopics) ? item.keyTopics : []);
+      setSummarizedAt(item.summarizedAt || null);
       setConfirmDelete(false);
     }
   }, [item, isOpen]);
@@ -1043,6 +1082,115 @@ export const LinkDetailDrawer = ({
                   lineHeight: '1.5',
                 }}
               />
+            )}
+          </div>
+
+          {/* Safety Advisory Banner */}
+          {(item?.safetyStatus === 'Caution' || item?.safetyStatus === 'Warning') && (
+            <div
+              data-testid="drawer-safety-badge"
+              style={{
+                padding: '10px 12px',
+                borderRadius: '10px',
+                border: `1px solid ${item.safetyStatus === 'Warning' ? 'rgba(239, 68, 68, 0.35)' : 'rgba(245, 158, 11, 0.35)'}`,
+                backgroundColor: item.safetyStatus === 'Warning' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(245, 158, 11, 0.1)',
+                color: item.safetyStatus === 'Warning' ? '#ef4444' : '#f59e0b',
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '8px',
+                fontSize: '12px',
+                lineHeight: '1.45',
+              }}
+            >
+              <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
+              <div>
+                <strong>URL Safety Advisory ({item.safetyStatus}):</strong>{' '}
+                {item.safetyNotes || 'Review destination hostname before opening.'}
+              </div>
+            </div>
+          )}
+
+          {/* Server Extractive Summarizer (TextRank) */}
+          <div
+            data-testid="drawer-summary-panel"
+            style={{
+              padding: '12px 14px',
+              borderRadius: '12px',
+              border: `1px solid ${colors.border}`,
+              backgroundColor: isDark ? 'rgba(99, 102, 241, 0.05)' : '#f8fafc',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: summaryText ? '10px' : '0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Sparkles size={14} color={colors.accent} />
+                <span style={{ fontSize: '12px', fontWeight: '700', color: colors.text }}>
+                  AI Page Summary &amp; Key Topics
+                </span>
+              </div>
+              {item?.id && (
+                <button
+                  type="button"
+                  data-testid="drawer-summarize-btn"
+                  disabled={isSummarizing}
+                  onClick={() => generateSummary(Boolean(summaryText))}
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: '7px',
+                    border: `1px solid ${colors.border}`,
+                    backgroundColor: isDark ? colors.bgTertiary : '#ffffff',
+                    color: colors.accent,
+                    fontSize: '11.5px',
+                    fontWeight: '600',
+                    cursor: isSummarizing ? 'wait' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                  }}
+                >
+                  {isSummarizing ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                  <span>{isSummarizing ? 'Summarizing...' : summaryText ? 'Refresh Summary' : 'Summarize Page'}</span>
+                </button>
+              )}
+            </div>
+            {summaryText ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <ul style={{ margin: 0, paddingLeft: '16px', fontSize: '12.5px', lineHeight: '1.55', color: colors.textSecondary, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  {summaryText.split('\n').map((line) => line.trim().replace(/^•\s*/, '')).filter(Boolean).map((sentence, idx) => (
+                    <li key={idx}>{sentence}</li>
+                  ))}
+                </ul>
+                {keyTopics.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '2px' }}>
+                    {keyTopics.map((topic) => (
+                      <span
+                        key={topic}
+                        data-testid="drawer-topic-chip"
+                        style={{
+                          fontSize: '11px',
+                          fontWeight: '600',
+                          padding: '2px 8px',
+                          borderRadius: '999px',
+                          backgroundColor: isDark ? 'rgba(99, 102, 241, 0.16)' : 'rgba(79, 70, 229, 0.1)',
+                          color: isDark ? '#c7d2fe' : '#4f46e5',
+                        }}
+                      >
+                        {topic}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {summarizedAt && (
+                  <div style={{ fontSize: '10.5px', color: colors.textTertiary }}>
+                    Updated {new Date(summarizedAt).toLocaleString()}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p style={{ margin: '6px 0 0', fontSize: '11.5px', color: colors.textTertiary }}>
+                {item?.id
+                  ? 'Generate an extractive key-sentence summary and topic breakdown directly on the server.'
+                  : 'Save this link to enable server-side extractive summarization.'}
+              </p>
             )}
           </div>
 

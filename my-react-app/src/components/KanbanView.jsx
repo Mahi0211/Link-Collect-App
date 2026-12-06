@@ -222,6 +222,13 @@ export const KanbanView = ({
                           watchCount={item.watchCount || 0}
                           rewatchWorthy={item.rewatchWorthy || false}
                           collectionName={item.collectionName}
+                          safetyStatus={item.safetyStatus}
+                          safetyNotes={item.safetyNotes}
+                          summary={item.summary}
+                          keyTopics={item.keyTopics}
+                          summarizedAt={item.summarizedAt}
+                          isAlive={item.isAlive}
+                          lastHttpStatus={item.lastHttpStatus}
                           onToggleFavorite={onToggleFavorite}
                           onToggleReadLater={onToggleReadLater}
                           onToggleWatched={() => onToggleWatched && onToggleWatched(url)}

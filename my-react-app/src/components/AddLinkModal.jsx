@@ -55,6 +55,7 @@ export const AddLinkModal = ({
   const [isScraping, setIsScraping] = useState(false);
   const [metadataPreview, setMetadataPreview] = useState(null);
   const [duplicateWarning, setDuplicateWarning] = useState(null);
+  const [safetyAdvisory, setSafetyAdvisory] = useState(null);
   const debounceTimerRef = useRef(null);
   const wasOpenRef = useRef(false);
 
@@ -74,6 +75,7 @@ export const AddLinkModal = ({
       setRewatchWorthy(false);
       setMetadataPreview(null);
       setDuplicateWarning(null);
+      setSafetyAdvisory(null);
       setIsScraping(false);
     } else if (!isOpen && wasOpenRef.current) {
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
@@ -95,6 +97,7 @@ export const AddLinkModal = ({
     if (!isOpen) return;
     if (!url || url.trim().length < 5) {
       setDuplicateWarning(null);
+      setSafetyAdvisory(null);
       setMetadataPreview(null);
       return;
     }
@@ -106,11 +109,21 @@ export const AddLinkModal = ({
       let finalUrl = url.trim();
       if (!/^https?:\/\//i.test(finalUrl)) finalUrl = 'https://' + finalUrl;
 
-      // 1. Check Duplicate
+      // 1. Check Duplicate & Safety Advisory
       try {
-        const dupRes = await api.checkDuplicate(finalUrl);
+        const [dupRes, safetyRes] = await Promise.all([
+          api.checkDuplicate(finalUrl),
+          api.checkUrlSafety(finalUrl).catch(() => null),
+        ]);
         if (!isCancelled) {
           setDuplicateWarning(dupRes && dupRes.exists ? dupRes : null);
+          const nextStatus = safetyRes?.status || safetyRes?.safetyStatus;
+          const nextNotes = safetyRes?.notes || safetyRes?.safetyNotes || '';
+          setSafetyAdvisory(
+            nextStatus && nextStatus !== 'Safe'
+              ? { status: nextStatus, notes: nextNotes, warnings: safetyRes?.warnings || [] }
+              : null
+          );
         }
       } catch {
         // silent fail
@@ -321,6 +334,7 @@ export const AddLinkModal = ({
                 onChange={(e) => {
                   setUrl(e.target.value);
                   setDuplicateWarning(null);
+                  setSafetyAdvisory(null);
                   setMetadataPreview(null);
                 }}
                 required
@@ -368,6 +382,33 @@ export const AddLinkModal = ({
                   {duplicateWarning.link?.title ? `"${duplicateWarning.link.title}"` : 'this link'}{' '}
                   saved
                   {duplicateWarning.collectionName ? ` in "${duplicateWarning.collectionName}"` : ''}.
+                </div>
+              </div>
+            )}
+
+            {/* URL Safety Advisory Alert */}
+            {safetyAdvisory && (
+              <div
+                data-testid="add-modal-safety-alert"
+                style={{
+                  marginTop: '8px',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  backgroundColor: safetyAdvisory.status === 'Warning'
+                    ? 'rgba(239, 68, 68, 0.12)'
+                    : 'rgba(245, 158, 11, 0.12)',
+                  border: `1px solid ${safetyAdvisory.status === 'Warning' ? 'rgba(239, 68, 68, 0.35)' : 'rgba(245, 158, 11, 0.35)'}`,
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                  fontSize: '11.5px',
+                  color: safetyAdvisory.status === 'Warning' ? '#ef4444' : '#f59e0b'
+                }}
+              >
+                <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
+                <div>
+                  <strong>URL Safety Advisory ({safetyAdvisory.status}):</strong>{' '}
+                  {safetyAdvisory.notes || 'Proceed carefully and verify the destination host before opening.'}
                 </div>
               </div>
             )}

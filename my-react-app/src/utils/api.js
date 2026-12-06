@@ -28,6 +28,10 @@ class ApiClient {
     return localStorage.getItem('linkapp-token');
   }
 
+  isAuthenticated() {
+    return Boolean(this.getToken());
+  }
+
   setToken(token) {
     if (token) {
       localStorage.setItem('linkapp-token', token);
@@ -405,6 +409,28 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify({ url, linkId }),
     });
+  }
+
+  async summarizeLink(id, refresh = false) {
+    const query = refresh ? '?refresh=true' : '';
+    return await this.request(`/links/${id}/summarize${query}`, {
+      method: 'POST',
+    });
+  }
+
+  async runHealthScan(collectionId = null, maxLinks = 25) {
+    return await this.request('/links/health-scan', {
+      method: 'POST',
+      body: JSON.stringify({ collectionId, maxLinks }),
+    });
+  }
+
+  async checkUrlSafety(url) {
+    return await this.request(`/links/safety-check?url=${encodeURIComponent(url)}`);
+  }
+
+  async semanticSearch(q, limit = 24) {
+    return await this.request(`/links/semantic-search?q=${encodeURIComponent(q)}&limit=${limit}`);
   }
 
   async executeBulkAction(data) {

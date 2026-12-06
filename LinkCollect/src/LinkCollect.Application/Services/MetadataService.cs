@@ -540,4 +540,257 @@ public class MetadataService : IMetadataService
         if (string.IsNullOrWhiteSpace(domain)) return "Saved Link";
         return char.ToUpper(domain[0]) + domain.Substring(1);
     }
+
+    private static readonly HashSet<string> SummaryStopWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "the", "and", "for", "that", "with", "this", "from", "have", "are", "was", "were", "will",
+        "your", "you", "about", "into", "more", "can", "all", "not", "but", "has", "had", "they",
+        "their", "what", "which", "when", "where", "how", "why", "who", "our", "out", "use", "using",
+        "also", "been", "being", "its", "it", "than", "then", "them", "these", "those", "such", "one",
+        "two", "get", "make", "just", "over", "most", "some", "very", "only", "much", "many", "new",
+        "here", "there", "each", "both", "could", "should", "would", "after", "before", "while"
+    };
+
+    private static readonly HashSet<string> RiskyPhishingKeywords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "verify-account", "secure-login", "signin-verify", "wallet-connect", "claim-airdrop", "password-reset", "suspended-account"
+    };
+
+    public UrlSafetyDto EvaluateUrlSafety(string url)
+    {
+        var dto = new UrlSafetyDto { Url = url?.Trim() ?? string.Empty };
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri))
+        {
+            dto.Status = "Warning";
+            dto.Warnings.Add("URL syntax is malformed or invalid.");
+            dto.Notes = string.Join(" ", dto.Warnings);
+            return dto;
+        }
+
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+        {
+            dto.Status = "Warning";
+            dto.Warnings.Add($"Blocked or unsafe scheme '{uri.Scheme}'. Only HTTP/HTTPS links are safe.");
+            dto.Notes = string.Join(" ", dto.Warnings);
+            return dto;
+        }
+
+        var warnings = new List<string>();
+        var isWarning = false;
+        var host = uri.Host.ToLowerInvariant();
+
+        if (!string.IsNullOrEmpty(uri.UserInfo) || uri.OriginalString.Contains('@', StringComparison.Ordinal) && uri.Authority.Contains('@', StringComparison.Ordinal))
+        {
+            isWarning = true;
+            warnings.Add("URL contains embedded userinfo (@) credentials that can disguise destination hosts.");
+        }
+
+        if (IPAddress.TryParse(host, out _))
+        {
+            isWarning = true;
+            warnings.Add("Links directly to a raw IP address instead of a verified domain name.");
+        }
+
+        if (host.Split('.', StringSplitOptions.RemoveEmptyEntries).Any(label => label.StartsWith("xn--", StringComparison.OrdinalIgnoreCase)))
+        {
+            isWarning = true;
+            warnings.Add("Domain uses punycode (xn--) internationalization which can mimic lookalike brands.");
+        }
+
+        if (uri.Scheme == Uri.UriSchemeHttp)
+        {
+            warnings.Add("Uses unencrypted HTTP transport instead of HTTPS.");
+        }
+
+        var hostLabels = host.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        if (hostLabels.Length >= 5)
+        {
+            warnings.Add("Contains unusually deep subdomain nesting (" + hostLabels.Length + " levels).");
+        }
+
+        var pathAndQuery = (uri.AbsolutePath + uri.Query).ToLowerInvariant();
+        if (pathAndQuery.Contains("redirect=http", StringComparison.Ordinal) ||
+            pathAndQuery.Contains("url=http", StringComparison.Ordinal))
+        {
+            warnings.Add("Contains an open redirect query parameter forwarding elsewhere.");
+        }
+
+        if (RiskyPhishingKeywords.Any(kw => host.Contains(kw, StringComparison.Ordinal) || uri.AbsolutePath.ToLowerInvariant().Contains(kw, StringComparison.Ordinal)))
+        {
+            warnings.Add("Contains credential/phishing pattern keywords in domain or path.");
+        }
+
+        dto.Warnings = warnings;
+        dto.Status = isWarning ? "Warning" : (warnings.Count > 0 ? "Caution" : "Safe");
+        dto.Notes = warnings.Count > 0 ? string.Join(" ", warnings) : "No heuristic URL safety anomalies detected.";
+        return dto;
+    }
+
+    public async Task<LinkSummaryDto> SummarizeUrlAsync(
+        string rawUrl,
+        int linkId = 0,
+        string? fallbackTitle = null,
+        string? fallbackNotes = null,
+        CancellationToken cancellationToken = default)
+    {
+        var uri = ParseAndNormalizeExternalUri(rawUrl);
+        await EnsurePublicTargetAsync(uri, cancellationToken);
+
+        var title = fallbackTitle?.Trim() ?? string.Empty;
+        var extractedDescription = string.Empty;
+        var bodyText = string.Empty;
+
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(5));
+
+            var (response, _) = await SendWithSafeRedirectsAsync(HttpMethod.Get, uri, cts.Token);
+            using (response)
+            {
+                if (response.IsSuccessStatusCode)
+                {
+                    var contentType = response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant() ?? "";
+                    if (contentType.Contains("text/html") || contentType.Contains("application/xhtml"))
+                    {
+                        var html = await ReadBoundedHtmlAsync(response.Content, cts.Token);
+
+                        if (string.IsNullOrWhiteSpace(title))
+                        {
+                            title = WebUtility.HtmlDecode(ExtractMeta(html, @"<title[^>]*>([^<]+)</title>").Trim());
+                        }
+
+                        extractedDescription = WebUtility.HtmlDecode(ExtractMeta(
+                            html,
+                            @"<meta\s+property=[""']og:description[""']\s+content=[""']([^""']+)[""']",
+                            @"<meta\s+name=[""']description[""']\s+content=[""']([^""']+)[""']").Trim());
+
+                        bodyText = ExtractVisibleTextFromHtml(html);
+                    }
+                }
+            }
+        }
+        catch (BadRequestException)
+        {
+            throw;
+        }
+        catch
+        {
+            // Fall back cleanly to title + notes when external site blocks scraping
+        }
+
+        var combinedSource = string.Join(". ", new[] { title, extractedDescription, bodyText, fallbackNotes }
+            .Where(s => !string.IsNullOrWhiteSpace(s)));
+
+        return BuildExtractiveSummary(linkId, uri.AbsoluteUri, combinedSource, title, uri.Host.Replace("www.", ""));
+    }
+
+    private static string ExtractVisibleTextFromHtml(string html)
+    {
+        if (string.IsNullOrWhiteSpace(html)) return string.Empty;
+
+        var stripped = html;
+        foreach (var pattern in new[]
+        {
+            @"<(script|style|noscript|svg|nav|header|footer|aside)[^>]*>.*?</\1>",
+            @"<!--.*?-->"
+        })
+        {
+            try
+            {
+                stripped = Regex.Replace(stripped, pattern, " ", RegexOptions.IgnoreCase | RegexOptions.Singleline, RegexTimeout);
+            }
+            catch (RegexMatchTimeoutException) { }
+        }
+
+        try
+        {
+            stripped = Regex.Replace(stripped, @"</?(p|div|li|h[1-6]|br|article|section)[^>]*>", ". ", RegexOptions.IgnoreCase, RegexTimeout);
+            stripped = Regex.Replace(stripped, @"<[^>]+>", " ", RegexOptions.Singleline, RegexTimeout);
+        }
+        catch (RegexMatchTimeoutException) { }
+
+        var decoded = WebUtility.HtmlDecode(stripped);
+        try
+        {
+            decoded = Regex.Replace(decoded, @"\s+", " ", RegexOptions.None, RegexTimeout).Trim();
+        }
+        catch (RegexMatchTimeoutException) { }
+
+        return decoded.Length > 12_000 ? decoded[..12_000] : decoded;
+    }
+
+    public static LinkSummaryDto BuildExtractiveSummary(int linkId, string cleanUrl, string sourceText, string fallbackTitle, string domain)
+    {
+        var words = Regex.Matches(sourceText.ToLowerInvariant(), @"[a-z0-9]{3,}")
+            .Select(m => m.Value)
+            .Where(w => !SummaryStopWords.Contains(w) && w.Length <= 24)
+            .ToList();
+
+        var totalWords = Regex.Matches(sourceText, @"\S+").Count;
+        var readingMinutes = Math.Max(1, (int)Math.Ceiling(totalWords / 220.0));
+
+        var termFreq = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var word in words)
+        {
+            termFreq[word] = termFreq.TryGetValue(word, out var count) ? count + 1 : 1;
+        }
+
+        var topTopics = termFreq
+            .OrderByDescending(kv => kv.Value)
+            .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(kv => kv.Key)
+            .Take(5)
+            .ToList();
+
+        var sentences = Regex.Split(sourceText, @"(?<=[.!?])\s+")
+            .Select(s => s.Trim())
+            .Where(s => s.Length >= 35 && s.Length <= 320 && !s.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(40)
+            .ToList();
+
+        var selectedBullets = sentences
+            .Select((sentence, idx) =>
+            {
+                var tokens = Regex.Matches(sentence.ToLowerInvariant(), @"[a-z0-9]{3,}")
+                    .Select(m => m.Value)
+                    .Where(t => !SummaryStopWords.Contains(t))
+                    .Distinct()
+                    .ToList();
+                var tfidfLikeScore = tokens.Sum(t => termFreq.TryGetValue(t, out var freq) ? freq : 0) / Math.Max(1.0, Math.Sqrt(tokens.Count));
+                var leadBoost = idx < 4 ? 1.25 : 1.0;
+                return new { Index = idx, Sentence = sentence, Score = tfidfLikeScore * leadBoost };
+            })
+            .OrderByDescending(x => x.Score)
+            .Take(3)
+            .OrderBy(x => x.Index)
+            .Select(x => x.Sentence)
+            .ToList();
+
+        string summaryText;
+        if (selectedBullets.Count > 0)
+        {
+            summaryText = string.Join("\n", selectedBullets.Select(b => $"• {b}"));
+        }
+        else if (!string.IsNullOrWhiteSpace(fallbackTitle))
+        {
+            summaryText = $"• Saved resource from {domain}: {fallbackTitle}";
+        }
+        else
+        {
+            summaryText = $"• Saved bookmark hosted on {domain} ({cleanUrl}).";
+        }
+
+        return new LinkSummaryDto
+        {
+            LinkId = linkId,
+            Url = cleanUrl,
+            Summary = summaryText,
+            KeyTopics = topTopics,
+            ReadingMinutes = readingMinutes,
+            SummarizedAt = DateTime.UtcNow,
+            FromCache = false
+        };
+    }
 }

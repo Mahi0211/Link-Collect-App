@@ -140,6 +140,22 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
           }
           if (apiLinks && Array.isArray(apiLinks)) {
             setDbLinks(apiLinks);
+            const initialStatus = {};
+            apiLinks.forEach((l) => {
+              if (l?.id && l.isAlive !== null && l.isAlive !== undefined) {
+                initialStatus[l.id] = {
+                  linkId: l.id,
+                  url: l.url,
+                  statusCode: l.lastHttpStatus ?? (l.isAlive ? 200 : 0),
+                  isAlive: l.isAlive,
+                  responseTimeMs: 0,
+                  statusText: l.isAlive
+                    ? 'Active'
+                    : (l.lastHttpStatus ? `HTTP ${l.lastHttpStatus}` : 'Unreachable'),
+                };
+              }
+            });
+            setLinkStatusMap(initialStatus);
           } else {
             setDbLinks([]);
           }
@@ -645,6 +661,14 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         watched: Boolean(l.watched || (l.watchCount && l.watchCount > 0)),
         watchCount: l.watchCount || 0,
         rewatchWorthy: Boolean(l.rewatchWorthy),
+        summary: l.summary || '',
+        keyTopics: Array.isArray(l.keyTopics) ? l.keyTopics : [],
+        summarizedAt: l.summarizedAt || null,
+        isAlive: l.isAlive ?? null,
+        lastHttpStatus: l.lastHttpStatus ?? null,
+        lastCheckedAt: l.lastCheckedAt || null,
+        safetyStatus: l.safetyStatus || 'Safe',
+        safetyNotes: l.safetyNotes || '',
         createdAt: l.createdAt,
         updatedAt: l.updatedAt,
         _origIndex: index,
@@ -1365,28 +1389,57 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
 
     setIsCheckingLinks(true);
     setLinkCheckProgress({ checked: 0, total: targets.length });
-    let aliveCount = 0;
-    let brokenCount = 0;
-    let cursor = 0;
-
-    const runWorker = async () => {
-      while (cursor < targets.length) {
-        const current = targets[cursor++];
-        let statusRes;
-        try {
-          statusRes = await api.checkLinkStatus(current.url, current.id);
-        } catch {
-          statusRes = { linkId: current.id, url: current.url, statusCode: 0, isAlive: false, responseTimeMs: 0, statusText: 'Check Failed' };
-        }
-        if (statusRes?.isAlive) aliveCount += 1;
-        else brokenCount += 1;
-
-        setLinkStatusMap((prev) => ({ ...prev, [current.id]: statusRes }));
-        setLinkCheckProgress((prev) => ({ checked: Math.min(prev.checked + 1, targets.length), total: targets.length }));
-      }
-    };
 
     try {
+      if (api.isAuthenticated()) {
+        const targetColId = activeView === 'collection' ? (collections[activeCollectionId]?.id ?? null) : null;
+        const scanRes = await api.runHealthScan(targetColId, 25);
+        if (scanRes && Array.isArray(scanRes.results)) {
+          const byId = {};
+          scanRes.results.forEach((r) => {
+            if (r?.linkId) byId[r.linkId] = r;
+          });
+          setLinkStatusMap((prev) => ({ ...prev, ...byId }));
+          setDbLinks((prev) => (prev || []).map((l) => (
+            byId[l.id]
+              ? {
+                  ...l,
+                  isAlive: byId[l.id].isAlive,
+                  lastHttpStatus: byId[l.id].statusCode,
+                  lastCheckedAt: byId[l.id].checkedAt || new Date().toISOString(),
+                }
+              : l
+          )));
+          setLinkCheckProgress({ checked: scanRes.checkedCount, total: scanRes.checkedCount });
+          showToast(
+            `Checked ${scanRes.checkedCount} link${scanRes.checkedCount === 1 ? '' : 's'}: ${scanRes.aliveCount} online, ${scanRes.brokenCount} broken.`,
+            scanRes.brokenCount > 0 ? 'info' : 'success'
+          );
+          return;
+        }
+      }
+
+      let aliveCount = 0;
+      let brokenCount = 0;
+      let cursor = 0;
+
+      const runWorker = async () => {
+        while (cursor < targets.length) {
+          const current = targets[cursor++];
+          let statusRes;
+          try {
+            statusRes = await api.checkLinkStatus(current.url, current.id);
+          } catch {
+            statusRes = { linkId: current.id, url: current.url, statusCode: 0, isAlive: false, responseTimeMs: 0, statusText: 'Check Failed' };
+          }
+          if (statusRes?.isAlive) aliveCount += 1;
+          else brokenCount += 1;
+
+          setLinkStatusMap((prev) => ({ ...prev, [current.id]: statusRes }));
+          setLinkCheckProgress((prev) => ({ checked: Math.min(prev.checked + 1, targets.length), total: targets.length }));
+        }
+      };
+
       await Promise.all(Array.from({ length: Math.min(3, targets.length) }, () => runWorker()));
       showToast(
         `Checked ${targets.length} link${targets.length === 1 ? '' : 's'}: ${aliveCount} online, ${brokenCount} broken.`,
@@ -3201,6 +3254,13 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
                   onToggleSelect={item.id ? () => setSelectedLinkIds(prev => prev.includes(item.id) ? prev.filter(x => x !== item.id) : [...prev, item.id]) : undefined}
                   onShowQr={(it) => setQrModalItem(it)}
                   linkStatus={item.id ? linkStatusMap[item.id] : undefined}
+                  safetyStatus={item.safetyStatus}
+                  safetyNotes={item.safetyNotes}
+                  summary={item.summary}
+                  keyTopics={item.keyTopics}
+                  summarizedAt={item.summarizedAt}
+                  isAlive={item.isAlive}
+                  lastHttpStatus={item.lastHttpStatus}
                   onToggleFavorite={handleToggleFavorite}
                   onToggleReadLater={handleToggleReadLater}
                   onToggleWatched={() => handleToggleWatched(item.url)}
@@ -3250,6 +3310,13 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
                   onToggleSelect={item.id ? () => setSelectedLinkIds(prev => prev.includes(item.id) ? prev.filter(x => x !== item.id) : [...prev, item.id]) : undefined}
                   onShowQr={(it) => setQrModalItem(it)}
                   linkStatus={item.id ? linkStatusMap[item.id] : undefined}
+                  safetyStatus={item.safetyStatus}
+                  safetyNotes={item.safetyNotes}
+                  summary={item.summary}
+                  keyTopics={item.keyTopics}
+                  summarizedAt={item.summarizedAt}
+                  isAlive={item.isAlive}
+                  lastHttpStatus={item.lastHttpStatus}
                   onToggleFavorite={handleToggleFavorite}
                   onToggleReadLater={handleToggleReadLater}
                   onToggleWatched={() => handleToggleWatched(item.url)}
@@ -3297,7 +3364,40 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         onStatusChecked={(linkId, statusRes) => {
           if (linkId) {
             setLinkStatusMap((prev) => ({ ...prev, [linkId]: statusRes }));
+            setDbLinks((prev) => (prev || []).map((l) => (
+              l.id === linkId
+                ? {
+                    ...l,
+                    isAlive: statusRes?.isAlive ?? null,
+                    lastHttpStatus: statusRes?.statusCode ?? null,
+                    lastCheckedAt: new Date().toISOString(),
+                  }
+                : l
+            )));
           }
+        }}
+        onSummaryGenerated={(linkId, summaryRes) => {
+          if (!linkId || !summaryRes) return;
+          setDbLinks((prev) => (prev || []).map((l) => (
+            l.id === linkId
+              ? {
+                  ...l,
+                  summary: summaryRes.summary || '',
+                  keyTopics: Array.isArray(summaryRes.keyTopics) ? summaryRes.keyTopics : [],
+                  summarizedAt: summaryRes.summarizedAt || new Date().toISOString(),
+                }
+              : l
+          )));
+          setDrawerItem((prev) => (
+            prev?.id === linkId
+              ? {
+                  ...prev,
+                  summary: summaryRes.summary || '',
+                  keyTopics: Array.isArray(summaryRes.keyTopics) ? summaryRes.keyTopics : [],
+                  summarizedAt: summaryRes.summarizedAt || new Date().toISOString(),
+                }
+              : prev
+          ));
         }}
       />
 

@@ -182,8 +182,53 @@ public class LinksController : BaseApiController
     [HttpPost("check-status")]
     public async Task<ActionResult<LinkStatusDto>> CheckStatus([FromBody] CheckStatusRequest request, CancellationToken cancellationToken)
     {
+        var userId = GetUserId();
         var result = await _metadataService.CheckLinkStatusAsync(request.Url, request.LinkId, cancellationToken);
+        await _linkService.RecordLinkStatusAsync(userId, result, cancellationToken);
         return Ok(result);
+    }
+
+    [HttpPost("{id:int}/summarize")]
+    public async Task<ActionResult<LinkSummaryDto>> SummarizeLink(
+        int id,
+        [FromQuery] bool refresh = false,
+        CancellationToken cancellationToken = default)
+    {
+        var userId = GetUserId();
+        var summary = await _linkService.SummarizeLinkAsync(userId, id, refresh, cancellationToken);
+        return Ok(summary);
+    }
+
+    [HttpPost("health-scan")]
+    public async Task<ActionResult<HealthScanResultDto>> RunHealthScan(
+        [FromBody] HealthScanRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        var userId = GetUserId();
+        var result = await _linkService.RunHealthScanAsync(
+            userId,
+            request?.CollectionId,
+            request?.MaxLinks ?? 25,
+            cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("safety-check")]
+    public ActionResult<UrlSafetyDto> CheckUrlSafety([FromQuery] string url)
+    {
+        var result = _metadataService.EvaluateUrlSafety(url);
+        return Ok(result);
+    }
+
+    [HttpGet("semantic-search")]
+    public async Task<ActionResult<List<SemanticSearchHitDto>>> SemanticSearch(
+        [FromQuery] string q,
+        [FromQuery] int limit = 24,
+        CancellationToken cancellationToken = default)
+    {
+        var userId = GetUserId();
+        var results = await _linkService.SemanticSearchAsync(userId, q, limit, cancellationToken);
+        return Ok(results);
     }
 
     [HttpPost("bulk")]
@@ -207,4 +252,10 @@ public class CheckStatusRequest
 {
     public int LinkId { get; set; }
     public string Url { get; set; } = string.Empty;
+}
+
+public class HealthScanRequest
+{
+    public int? CollectionId { get; set; }
+    public int MaxLinks { get; set; } = 25;
 }

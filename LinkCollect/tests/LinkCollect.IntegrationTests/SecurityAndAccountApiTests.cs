@@ -605,6 +605,72 @@ public class SecurityAndAccountApiTests : IClassFixture<LinkCollectWebApplicatio
         var afterLogoutMeRes = await newClient.GetAsync("/api/auth/me");
         Assert.Equal(HttpStatusCode.Unauthorized, afterLogoutMeRes.StatusCode);
     }
+
+    [Fact]
+    public async Task EnrichmentSafetySummarizeHealthAndSemanticSearch_WorkEndToEndWithTenantIsolation()
+    {
+        var (client1, _) = await CreateAuthenticatedUserAsync("enrich_u1");
+        var (client2, _) = await CreateAuthenticatedUserAsync("enrich_u2");
+
+        // 1. Heuristic URL safety check flags suspicious punycode host without network call
+        var safetyRes = await client1.GetAsync("/api/links/safety-check?url=" + Uri.EscapeDataString("https://xn--pple-43d.com/login"));
+        Assert.Equal(HttpStatusCode.OK, safetyRes.StatusCode);
+        var safetyDto = await safetyRes.Content.ReadFromJsonAsync<UrlSafetyDto>();
+        Assert.NotNull(safetyDto);
+        Assert.Equal("Warning", safetyDto!.Status);
+        Assert.NotEmpty(safetyDto.Warnings);
+
+        // 2. Saving a link automatically stores safety status + allows offline fallback summarization
+        var createRes = await client1.PostAsJsonAsync("/api/links", new CreateLinkDto
+        {
+            Url = "https://xn--pple-43d.com/kubernetes-security-guide",
+            Title = "Kubernetes Security & Authentication Checklist",
+            Notes = "Protect cluster workloads, rotate API credentials, verify TLS certificates, and restrict privileged container capabilities in production Kubernetes environments."
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var created = await createRes.Content.ReadFromJsonAsync<LinkDto>();
+        Assert.NotNull(created);
+        Assert.Equal("Warning", created!.SafetyStatus);
+
+        // 3. Summarize link (caches on repeat call) + cross-tenant 404 isolation
+        var sumRes = await client1.PostAsync($"/api/links/{created.Id}/summarize", null);
+        Assert.Equal(HttpStatusCode.OK, sumRes.StatusCode);
+        var summaryDto = await sumRes.Content.ReadFromJsonAsync<LinkSummaryDto>();
+        Assert.NotNull(summaryDto);
+        Assert.False(summaryDto!.FromCache);
+        Assert.False(string.IsNullOrWhiteSpace(summaryDto.Summary));
+
+        var cachedSumRes = await client1.PostAsync($"/api/links/{created.Id}/summarize", null);
+        var cachedDto = await cachedSumRes.Content.ReadFromJsonAsync<LinkSummaryDto>();
+        Assert.NotNull(cachedDto);
+        Assert.True(cachedDto!.FromCache);
+
+        var otherSummarizeRes = await client2.PostAsync($"/api/links/{created.Id}/summarize", null);
+        Assert.Equal(HttpStatusCode.NotFound, otherSummarizeRes.StatusCode);
+
+        // 4. Semantic search expands synonyms (k8s -> kubernetes) and stays tenant-isolated
+        var semanticRes1 = await client1.GetFromJsonAsync<List<SemanticSearchHitDto>>("/api/links/semantic-search?q=k8s+security");
+        Assert.NotNull(semanticRes1);
+        Assert.Contains(semanticRes1!, hit => hit.Link.Id == created.Id);
+
+        var semanticRes2 = await client2.GetFromJsonAsync<List<SemanticSearchHitDto>>("/api/links/semantic-search?q=k8s+security");
+        Assert.NotNull(semanticRes2);
+        Assert.Empty(semanticRes2!);
+
+        // 5. Health scan runs against reserved .invalid host cleanly and persists IsAlive=false
+        var invalidLinkRes = await client1.PostAsJsonAsync("/api/links", new CreateLinkDto
+        {
+            Url = "https://nonexistent.invalid/health-check-probe",
+            Title = "Unreachable Probe"
+        });
+        Assert.Equal(HttpStatusCode.Created, invalidLinkRes.StatusCode);
+
+        var scanRes = await client1.PostAsync("/api/links/health-scan?maxLinks=5", null);
+        Assert.Equal(HttpStatusCode.OK, scanRes.StatusCode);
+        var scanDto = await scanRes.Content.ReadFromJsonAsync<HealthScanResultDto>();
+        Assert.NotNull(scanDto);
+        Assert.True(scanDto!.CheckedCount >= 1);
+    }
 }
 
 public class EnvironmentAndRateLimitApiTests
