@@ -65,24 +65,22 @@ export const LinkCard = ({
   onToggleWatched,
   onRate,
   onInspect,
-  onCopySuccess,
-  onSelectTag
+  onCopySuccess
 }) => {
   const [copied, setCopied] = useState(false);
   const [imageError, setImageError] = useState(false);
-  const [thumbnailError, setThumbnailError] = useState(false);
-  const [thumbnailLoaded, setThumbnailLoaded] = useState(false);
 
   const colors = themes[theme] || themes.dark;
   const isDark = theme === 'dark';
 
   const url = typeof link === 'string' ? link : link.url || '';
   const safeHref = toSafeHttpUrl(url);
-  const [resolvedThumbnail, setResolvedThumbnail] = useState(savedThumbnailUrl ?? null);
-
-  useEffect(() => {
-    setResolvedThumbnail(savedThumbnailUrl ?? null);
-  }, [savedThumbnailUrl, url]);
+  const thumbnailStateKey = `${url}::${savedThumbnailUrl ?? ''}`;
+  const [scrapedThumbnailState, setScrapedThumbnailState] = useState({ key: '', value: null });
+  const resolvedThumbnail =
+    savedThumbnailUrl !== undefined && savedThumbnailUrl !== null
+      ? savedThumbnailUrl
+      : (scrapedThumbnailState.key === thumbnailStateKey ? scrapedThumbnailState.value : null);
 
   // Lazily fetch & backfill OpenGraph thumbnail once for legacy saved links missing thumbnailUrl
   useEffect(() => {
@@ -92,7 +90,7 @@ export const LinkCard = ({
     let isMounted = true;
     resolveLinkThumbnail(safeHref, (u) => api.scrapeMetadata(u)).then((result) => {
       if (!isMounted || result === null) return;
-      setResolvedThumbnail(result);
+      setScrapedThumbnailState({ key: thumbnailStateKey, value: result });
       if (onBackfillThumbnail) {
         onBackfillThumbnail(id, result);
       }
@@ -101,7 +99,7 @@ export const LinkCard = ({
     return () => {
       isMounted = false;
     };
-  }, [id, url, isReadOnly, resolvedThumbnail, onBackfillThumbnail]);
+  }, [id, url, safeHref, isReadOnly, resolvedThumbnail, thumbnailStateKey, onBackfillThumbnail]);
 
   const domain = getDomainName(url);
   const title = customTitle || getPageTitle(url);
@@ -139,25 +137,34 @@ export const LinkCard = ({
     </span>
   ) : null;
 
-  const [imgSrc, setImgSrc] = useState(preview.thumbnailUrl);
+  const [imgVisualState, setImgVisualState] = useState({
+    forUrl: preview.thumbnailUrl,
+    src: preview.thumbnailUrl,
+    errored: false,
+    loaded: false,
+  });
+
+  const thumbUrl = preview.thumbnailUrl;
+  const imgSrc = imgVisualState.forUrl === thumbUrl ? imgVisualState.src : thumbUrl;
+  const thumbnailError = imgVisualState.forUrl === thumbUrl ? imgVisualState.errored : false;
+  const thumbnailLoaded = imgVisualState.forUrl === thumbUrl ? imgVisualState.loaded : false;
+
   const imgRef = useRef(null);
-  const prevThumbnailUrlRef = useRef(preview.thumbnailUrl);
 
   useEffect(() => {
-    if (prevThumbnailUrlRef.current !== preview.thumbnailUrl) {
-      prevThumbnailUrlRef.current = preview.thumbnailUrl;
-      setImgSrc(preview.thumbnailUrl);
-      setThumbnailError(false);
-      setThumbnailLoaded(false);
-    }
-  }, [preview.thumbnailUrl]);
-
-  useEffect(() => {
-    const imgEl = imgRef.current;
-    if (imgEl && imgEl.complete && imgEl.naturalWidth > 0) {
-      setThumbnailLoaded(true);
-    }
-  }, [imgSrc]);
+    const raf = requestAnimationFrame(() => {
+      const imgEl = imgRef.current;
+      if (imgEl && imgEl.complete && imgEl.naturalWidth > 0) {
+        setImgVisualState((prev) => ({
+          forUrl: thumbUrl,
+          src: prev.forUrl === thumbUrl ? prev.src : thumbUrl,
+          errored: prev.forUrl === thumbUrl ? prev.errored : false,
+          loaded: true,
+        }));
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [imgSrc, thumbUrl]);
 
   const handleCopy = (e) => {
     e.preventDefault();
@@ -943,12 +950,29 @@ export const LinkCard = ({
             src={imgSrc}
             alt={title}
             loading="lazy"
-            onLoad={() => setThumbnailLoaded(true)}
+            onLoad={() =>
+              setImgVisualState((prev) => ({
+                forUrl: thumbUrl,
+                src: prev.forUrl === thumbUrl ? prev.src : thumbUrl,
+                errored: prev.forUrl === thumbUrl ? prev.errored : false,
+                loaded: true,
+              }))
+            }
             onError={() => {
               if (preview.fallbackThumbnailUrl && imgSrc !== preview.fallbackThumbnailUrl) {
-                setImgSrc(preview.fallbackThumbnailUrl);
+                setImgVisualState({
+                  forUrl: preview.thumbnailUrl,
+                  src: preview.fallbackThumbnailUrl,
+                  errored: false,
+                  loaded: false,
+                });
               } else {
-                setThumbnailError(true);
+                setImgVisualState((prev) => ({
+                  forUrl: preview.thumbnailUrl,
+                  src: prev.forUrl === preview.thumbnailUrl ? prev.src : preview.thumbnailUrl,
+                  errored: true,
+                  loaded: false,
+                }));
               }
             }}
             style={{

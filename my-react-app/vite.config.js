@@ -8,4 +8,17 @@ export default defineConfig({
     tailwindcss(),
     react()
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)/ },
+            { name: 'vendor-icons', test: /node_modules[\\/]lucide-react/ },
+            { name: 'vendor-qr', test: /node_modules[\\/]qrcode/ },
+          ],
+        },
+      },
+    },
+  },
 })

@@ -7,12 +7,13 @@ function BrowseDirectoryPlaceholder({
   breadcrumbLabel,
   title,
   subtitle,
-  icon: Icon,
+  icon,
   count,
   itemLabel,
   onBack,
   theme = 'dark',
 }) {
+  const Icon = icon;
   const colors = themes[theme] || themes.dark;
   const isDark = theme === 'dark';
 

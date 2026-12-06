@@ -473,6 +473,57 @@ public class SecurityAndAccountApiTests : IClassFixture<LinkCollectWebApplicatio
         Assert.NotNull(freshUrl);
         Assert.False(freshUrl!.Exists);
     }
+
+    [Fact]
+    public async Task NestedSubCollections_EnforceHierarchyCycleChecksAndReparenting()
+    {
+        var (ownerClient, _) = await CreateAuthenticatedUserAsync("nested_owner");
+        var (otherClient, _) = await CreateAuthenticatedUserAsync("nested_other");
+
+        var rootRes = await ownerClient.PostAsJsonAsync("/api/collections", new CreateCollectionDto
+        {
+            CollectionName = "Architecture"
+        });
+        Assert.Equal(HttpStatusCode.Created, rootRes.StatusCode);
+        var root = await rootRes.Content.ReadFromJsonAsync<CollectionDto>();
+        Assert.NotNull(root);
+
+        var childRes = await ownerClient.PostAsJsonAsync("/api/collections", new CreateCollectionDto
+        {
+            CollectionName = "Backend Patterns",
+            ParentCollectionId = root!.Id
+        });
+        Assert.Equal(HttpStatusCode.Created, childRes.StatusCode);
+        var child = await childRes.Content.ReadFromJsonAsync<CollectionDto>();
+        Assert.NotNull(child);
+        Assert.Equal(root.Id, child!.ParentCollectionId);
+        Assert.Equal("Architecture", child.ParentCollectionName);
+
+        // Cross-tenant parent assignment must fail 404
+        var idorChildRes = await otherClient.PostAsJsonAsync("/api/collections", new CreateCollectionDto
+        {
+            CollectionName = "Hijack Sub",
+            ParentCollectionId = root.Id
+        });
+        Assert.Equal(HttpStatusCode.NotFound, idorChildRes.StatusCode);
+
+        // Circular parenting (root -> child -> root) must fail 400
+        var circularRes = await ownerClient.PutAsJsonAsync($"/api/collections/{root.Id}", new UpdateCollectionDto
+        {
+            ParentCollectionId = child.Id
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, circularRes.StatusCode);
+
+        // Deleting root promotes child to top-level safely
+        var delRootRes = await ownerClient.DeleteAsync($"/api/collections/{root.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, delRootRes.StatusCode);
+
+        var list = await ownerClient.GetFromJsonAsync<List<CollectionDto>>("/api/collections");
+        Assert.NotNull(list);
+        var promoted = Assert.Single(list!, c => c.Id == child.Id);
+        Assert.Null(promoted.ParentCollectionId);
+        Assert.Null(promoted.ParentCollectionName);
+    }
 }
 
 public class EnvironmentAndRateLimitApiTests

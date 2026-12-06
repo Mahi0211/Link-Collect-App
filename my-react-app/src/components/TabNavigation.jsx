@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { themes } from "../utils/themes";
 
 // TabNavigation Component
@@ -7,19 +7,22 @@ export const TabNavigation = ({ collections, activeTab, onTabChange, scrollConta
   const [showRightScroll, setShowRightScroll] = useState(false);
   const colors = themes[theme];
  
-  const checkScroll = () => {
+  const checkScroll = useCallback(() => {
     if (scrollContainerRef.current) {
       const { scrollLeft, scrollWidth, clientWidth } = scrollContainerRef.current;
       setShowLeftScroll(scrollLeft > 0);
       setShowRightScroll(scrollLeft < scrollWidth - clientWidth - 10);
     }
-  };
+  }, [scrollContainerRef]);
  
   useEffect(() => {
-    checkScroll();
+    const rafId = requestAnimationFrame(checkScroll);
     window.addEventListener('resize', checkScroll);
-    return () => window.removeEventListener('resize', checkScroll);
-  }, []);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', checkScroll);
+    };
+  }, [checkScroll, collections?.length]);
  
   const scroll = (direction) => {
     if (scrollContainerRef.current) {

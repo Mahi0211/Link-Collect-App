@@ -17,7 +17,9 @@ export function clearUserSession() {
   keysToRemove.forEach((key) => {
     try {
       localStorage.removeItem(key);
-    } catch {}
+    } catch {
+      /* ignore localStorage removal errors */
+    }
   });
 }
 
@@ -144,7 +146,9 @@ class ApiClient {
             socialLinksJson: res?.socialLinksJson,
           })
         );
-      } catch {}
+      } catch {
+        /* ignore localStorage update errors */
+      }
     }
     return res;
   }

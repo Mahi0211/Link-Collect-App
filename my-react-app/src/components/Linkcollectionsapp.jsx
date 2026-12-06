@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import {
   FolderPlus,
   Layers,
@@ -42,25 +42,28 @@ import { QrCodeModal } from './QrCodeModal';
 import { SurpriseMeModal } from './SurpriseMeModal';
 import { BookmarkletModal } from './BookmarkletModal';
 import { BulkActionBar } from './BulkActionBar';
-import { FilterPopover, INITIAL_FILTERS, countActiveFilters } from './FilterPopover';
+import { FilterPopover } from './FilterPopover';
 import { FriendsModal } from './FriendsModal';
 import { SaveToCollectionModal } from './SaveToCollectionModal';
-import { EditProfilePage } from './EditProfilePage';
-import { ChatComingSoonPage } from './ChatComingSoonPage';
-import { CollectionsPage } from './CollectionsPage';
-import { TagsPage } from './TagsPage';
-import { InsightsPage } from './InsightsPage';
 import { LibraryAssistantModal } from './LibraryAssistantModal';
 import { StarRating } from './StarRating';
+import { INITIAL_FILTERS, countActiveFilters } from '../utils/filterUtils';
 import {
   getDomainName,
   getPageTitle,
   detectMediaType,
   parseSmartSearchQuery,
   matchesSmartSearch,
-  getSmartQuerySummaryPills
+  getSmartQuerySummaryPills,
+  buildCollectionTreeList
 } from '../utils/linkUtils';
 import { api } from '../utils/api';
+
+const EditProfilePage = lazy(() => import('./EditProfilePage').then((m) => ({ default: m.EditProfilePage })));
+const ChatComingSoonPage = lazy(() => import('./ChatComingSoonPage').then((m) => ({ default: m.ChatComingSoonPage })));
+const CollectionsPage = lazy(() => import('./CollectionsPage').then((m) => ({ default: m.CollectionsPage })));
+const TagsPage = lazy(() => import('./TagsPage').then((m) => ({ default: m.TagsPage })));
+const InsightsPage = lazy(() => import('./InsightsPage').then((m) => ({ default: m.InsightsPage })));
 
 export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme, onThemeChange }) {
   // Theme state
@@ -90,7 +93,9 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     try {
       const saved = localStorage.getItem('linkapp-user');
       if (saved) return JSON.parse(saved);
-    } catch {}
+    } catch {
+      /* ignore malformed cached user */
+    }
     return {
       username: data?.username || '',
       name: data?.name || '',
@@ -300,7 +305,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     }
   });
 
-  const [archive, setArchive] = useState(() => {
+  const [archive] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('linkapp-archive')) || [];
     } catch {
@@ -323,6 +328,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
   const [isAddCollectionModalOpen, setIsAddCollectionModalOpen] = useState(false);
   const [newCollectionName, setNewCollectionName] = useState('');
   const [newCollectionDesc, setNewCollectionDesc] = useState('');
+  const [newCollectionParentId, setNewCollectionParentId] = useState('');
   const [isNewCollectionPublic, setIsNewCollectionPublic] = useState(false);
   const [drawerItem, setDrawerItem] = useState(null);
   const [toast, setToast] = useState(null);
@@ -994,7 +1000,13 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     try {
       const updatedCol = await api.updateCollection(collectionId, updateData);
       setCollections((prev) =>
-        prev.map((c) => (c.id === collectionId ? { ...c, ...updatedCol } : c))
+        prev.map((c) => {
+          if (c.id === collectionId) return { ...c, ...updatedCol };
+          if (c.parentCollectionId === collectionId && updatedCol?.collectionName) {
+            return { ...c, parentCollectionName: updatedCol.collectionName };
+          }
+          return c;
+        })
       );
       if (updatedCol?.collectionName) {
         setDbLinks((prev) =>
@@ -1018,7 +1030,17 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
       const target = collections.find((c) => c.id === collectionId);
       await api.deleteCollection(collectionId);
 
-      const remaining = collections.filter((c) => c.id !== collectionId);
+      const remaining = collections
+        .filter((c) => c.id !== collectionId)
+        .map((c) =>
+          c.parentCollectionId === collectionId
+            ? {
+                ...c,
+                parentCollectionId: target?.parentCollectionId ?? null,
+                parentCollectionName: target?.parentCollectionName ?? null,
+              }
+            : c
+        );
       saveCollections(remaining);
 
       setDbLinks((prev) =>
@@ -1267,14 +1289,17 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     }
 
     try {
+      const parsedParentId = newCollectionParentId ? Number(newCollectionParentId) : null;
       const createdCol = await api.createCollection({
         collectionName: trimmed,
         description: newCollectionDesc.trim() || undefined,
+        parentCollectionId: parsedParentId && parsedParentId > 0 ? parsedParentId : undefined,
         isPublic: isNewCollectionPublic
       });
       const newCol = createdCol || {
         collectionName: trimmed,
         description: newCollectionDesc.trim() || '',
+        parentCollectionId: parsedParentId && parsedParentId > 0 ? parsedParentId : null,
         isPublic: isNewCollectionPublic,
         totalLinks: 0,
         links: [],
@@ -1283,6 +1308,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
       saveCollections(updated);
       setNewCollectionName('');
       setNewCollectionDesc('');
+      setNewCollectionParentId('');
       setIsNewCollectionPublic(false);
       setIsAddCollectionModalOpen(false);
       setActiveView('collection');
@@ -1675,89 +1701,99 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         />
 
         {/* Content Canvas */}
-        {activeView === 'editProfile' ? (
-          <EditProfilePage
-            user={currentUser}
-            collections={collections}
-            links={allLinks}
-            onUpdateUser={(updated) => {
-              setCurrentUser((prev) => ({ ...prev, ...updated }));
-              showToast('Profile updated successfully!', 'success');
-            }}
-            onBack={() => setActiveView('all')}
-            onDeleteAccount={onLogout}
-            onOpenCollection={(col) => {
-              const idx = collections.findIndex((c) => c.id === col.id);
-              if (idx !== -1) {
-                setActiveView('collection');
-                setActiveCollectionId(idx);
-              } else {
-                setActiveView('all');
-              }
-            }}
-            theme={theme}
-          />
-        ) : activeView === 'chat' ? (
-          <ChatComingSoonPage
-            onBack={() => setActiveView('all')}
-            onOpenFriends={() => setIsFriendsModalOpen(true)}
-            theme={theme}
-          />
-        ) : activeView === 'collections' ? (
-          <CollectionsPage
-            collections={collections}
-            links={allLinks}
-            collectionCounts={collectionCounts}
-            onSelectCollection={(colIndex) => {
-              setActiveCollectionId(colIndex);
-              setActiveView('collection');
-            }}
-            onOpenCreateCollection={() => setIsAddCollectionModalOpen(true)}
-            onUpdateCollection={handleUpdateCollection}
-            onDeleteCollection={handleDeleteCollection}
-            onTogglePublic={handleToggleCollectionPublic}
-            onShareCollection={handleShareCollection}
-            onBack={() => setActiveView('all')}
-            theme={theme}
-          />
-        ) : activeView === 'tags' ? (
-          <TagsPage
-            links={allLinks}
-            onSelectTag={(tag) => {
-              setSelectedTag(tag);
-              setFilters(INITIAL_FILTERS);
-              setActiveView('all');
-            }}
-            onRenameOrMergeTag={handleRenameOrMergeTag}
-            onDeleteTag={handleDeleteTag}
-            onBack={() => setActiveView('all')}
-            theme={theme}
-          />
-        ) : activeView === 'insights' ? (
-          <InsightsPage
-            links={allLinks}
-            collections={collections}
-            onBack={() => setActiveView('all')}
-            onSelectView={(view) => {
-              setActiveView(view);
-              setSelectedTag(null);
-            }}
-            onSelectTag={(tag) => {
-              setSelectedTag(tag);
-              setFilters(INITIAL_FILTERS);
-              setActiveView('all');
-            }}
-            onSearchDomain={(domain) => {
-              setSearchInput(domain);
-              setSearchQuery(domain);
-              setActiveView('all');
-            }}
-            onFilterMediaType={(mediaType) => {
-              setFilters({ ...INITIAL_FILTERS, mediaTypes: [mediaType] });
-              setActiveView('all');
-            }}
-            theme={theme}
-          />
+        {['editProfile', 'chat', 'collections', 'tags', 'insights'].includes(activeView) ? (
+          <Suspense
+            fallback={
+              <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: colors.textSecondary, fontSize: '13.5px' }}>
+                Loading view...
+              </div>
+            }
+          >
+            {activeView === 'editProfile' ? (
+              <EditProfilePage
+                user={currentUser}
+                collections={collections}
+                links={allLinks}
+                onUpdateUser={(updated) => {
+                  setCurrentUser((prev) => ({ ...prev, ...updated }));
+                  showToast('Profile updated successfully!', 'success');
+                }}
+                onBack={() => setActiveView('all')}
+                onDeleteAccount={onLogout}
+                onOpenCollection={(col) => {
+                  const idx = collections.findIndex((c) => c.id === col.id);
+                  if (idx !== -1) {
+                    setActiveView('collection');
+                    setActiveCollectionId(idx);
+                  } else {
+                    setActiveView('all');
+                  }
+                }}
+                theme={theme}
+              />
+            ) : activeView === 'chat' ? (
+              <ChatComingSoonPage
+                onBack={() => setActiveView('all')}
+                onOpenFriends={() => setIsFriendsModalOpen(true)}
+                theme={theme}
+              />
+            ) : activeView === 'collections' ? (
+              <CollectionsPage
+                collections={collections}
+                links={allLinks}
+                collectionCounts={collectionCounts}
+                onSelectCollection={(colIndex) => {
+                  setActiveCollectionId(colIndex);
+                  setActiveView('collection');
+                }}
+                onOpenCreateCollection={() => setIsAddCollectionModalOpen(true)}
+                onUpdateCollection={handleUpdateCollection}
+                onDeleteCollection={handleDeleteCollection}
+                onTogglePublic={handleToggleCollectionPublic}
+                onShareCollection={handleShareCollection}
+                onBack={() => setActiveView('all')}
+                theme={theme}
+              />
+            ) : activeView === 'tags' ? (
+              <TagsPage
+                links={allLinks}
+                onSelectTag={(tag) => {
+                  setSelectedTag(tag);
+                  setFilters(INITIAL_FILTERS);
+                  setActiveView('all');
+                }}
+                onRenameOrMergeTag={handleRenameOrMergeTag}
+                onDeleteTag={handleDeleteTag}
+                onBack={() => setActiveView('all')}
+                theme={theme}
+              />
+            ) : (
+              <InsightsPage
+                links={allLinks}
+                collections={collections}
+                onBack={() => setActiveView('all')}
+                onSelectView={(view) => {
+                  setActiveView(view);
+                  setSelectedTag(null);
+                }}
+                onSelectTag={(tag) => {
+                  setSelectedTag(tag);
+                  setFilters(INITIAL_FILTERS);
+                  setActiveView('all');
+                }}
+                onSearchDomain={(domain) => {
+                  setSearchInput(domain);
+                  setSearchQuery(domain);
+                  setActiveView('all');
+                }}
+                onFilterMediaType={(mediaType) => {
+                  setFilters({ ...INITIAL_FILTERS, mediaTypes: [mediaType] });
+                  setActiveView('all');
+                }}
+                theme={theme}
+              />
+            )}
+          </Suspense>
         ) : (
           <main
             ref={mainContentRef}
@@ -1842,6 +1878,47 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
                 >
                   {viewInfo.title}
                 </h1>
+                {activeView === 'collection' && collections[activeCollectionId]?.parentCollectionId && (
+                  (() => {
+                    const parentIdx = collections.findIndex(
+                      (c) => c.id === collections[activeCollectionId].parentCollectionId
+                    );
+                    const parentName =
+                      collections[activeCollectionId].parentCollectionName ||
+                      collections[parentIdx]?.collectionName ||
+                      collections[parentIdx]?.name;
+                    if (!parentName) return null;
+                    return (
+                      <button
+                        type="button"
+                        data-testid="collection-parent-breadcrumb"
+                        onClick={() => {
+                          if (parentIdx >= 0) {
+                            setActiveCollectionId(parentIdx);
+                            setActiveView('collection');
+                          }
+                        }}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          padding: '3px 10px',
+                          borderRadius: '6px',
+                          fontSize: '11.5px',
+                          fontWeight: '600',
+                          cursor: parentIdx >= 0 ? 'pointer' : 'default',
+                          backgroundColor: isDark ? 'rgba(99, 102, 241, 0.14)' : 'rgba(79, 70, 229, 0.08)',
+                          color: colors.accent,
+                          border: `1px solid ${colors.border}`,
+                        }}
+                        title={`Navigate to parent folder "${parentName}"`}
+                      >
+                        <Folder size={12} />
+                        <span>in {parentName}</span>
+                      </button>
+                    );
+                  })()
+                )}
                 {activeView === 'collection' && collections[activeCollectionId] && (
                   <button
                     onClick={() => handleToggleCollectionPublic(collections[activeCollectionId])}
@@ -3012,6 +3089,37 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
                     boxSizing: 'border-box'
                   }}
                 />
+              </div>
+
+              <div style={{ marginBottom: '14px' }}>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: colors.textSecondary, marginBottom: '6px' }}>
+                  Parent Folder (optional)
+                </label>
+                <select
+                  data-testid="new-collection-parent-select"
+                  value={newCollectionParentId}
+                  onChange={(e) => setNewCollectionParentId(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    backgroundColor: isDark ? colors.bgTertiary : '#f8fafc',
+                    border: `1px solid ${colors.border}`,
+                    color: colors.text,
+                    fontSize: '13px',
+                    outline: 'none',
+                    boxSizing: 'border-box'
+                  }}
+                >
+                  <option value="">None (Top-level folder)</option>
+                  {buildCollectionTreeList(collections)
+                    .filter((item) => Boolean(item.collection?.id))
+                    .map(({ collection: col, depth }) => (
+                      <option key={col.id} value={String(col.id)}>
+                        {`${depth > 0 ? `${'— '.repeat(Math.min(depth, 4))}` : ''}${col.collectionName || col.name}`}
+                      </option>
+                    ))}
+                </select>
               </div>
 
               <div style={{ marginBottom: '18px', padding: '10px 12px', borderRadius: '8px', backgroundColor: isDark ? colors.bgTertiary : '#f8fafc', border: `1px solid ${colors.border}` }}>

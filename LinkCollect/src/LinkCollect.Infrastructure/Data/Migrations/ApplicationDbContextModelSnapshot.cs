@@ -47,6 +47,9 @@ namespace LinkCollect.Infrastructure.Data.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("varchar(150)");
 
+                    b.Property<int?>("ParentCollectionId")
+                        .HasColumnType("int");
+
                     b.Property<string>("ShareSlug")
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)");
@@ -59,12 +62,16 @@ namespace LinkCollect.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ParentCollectionId");
+
                     b.HasIndex("ShareSlug")
                         .IsUnique();
 
                     b.HasIndex("UserId", "IsPublic");
 
                     b.HasIndex("UserId", "Name");
+
+                    b.HasIndex("UserId", "ParentCollectionId");
 
                     b.ToTable("Collections");
                 });
@@ -379,11 +386,18 @@ namespace LinkCollect.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("LinkCollect.Domain.Entities.Collection", b =>
                 {
+                    b.HasOne("LinkCollect.Domain.Entities.Collection", "ParentCollection")
+                        .WithMany("ChildCollections")
+                        .HasForeignKey("ParentCollectionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("LinkCollect.Domain.Entities.User", "User")
                         .WithMany("Collections")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("ParentCollection");
 
                     b.Navigation("User");
                 });
@@ -495,6 +509,8 @@ namespace LinkCollect.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("LinkCollect.Domain.Entities.Collection", b =>
                 {
+                    b.Navigation("ChildCollections");
+
                     b.Navigation("Links");
 
                     b.Navigation("Ratings");

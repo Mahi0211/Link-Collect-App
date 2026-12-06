@@ -763,3 +763,99 @@ export const answerLibraryQuestion = (question = '', allLinks = [], collections 
     pills,
   };
 };
+
+/**
+ * Orders collections hierarchically so child sub-collections appear cleanly nested beneath their parents.
+ * Preserves each collection's original index in `collections` for selection callbacks.
+ */
+export const buildCollectionTreeList = (collections = []) => {
+  if (!Array.isArray(collections) || collections.length === 0) return [];
+
+  const byId = new Map();
+  collections.forEach((col, origIndex) => {
+    if (col?.id) {
+      byId.set(col.id, { collection: col, origIndex });
+    }
+  });
+
+  const childrenMap = new Map();
+  const rootEntries = [];
+
+  collections.forEach((col, origIndex) => {
+    const parentId = col?.parentCollectionId;
+    if (parentId && parentId !== col?.id && byId.has(parentId)) {
+      if (!childrenMap.has(parentId)) childrenMap.set(parentId, []);
+      childrenMap.get(parentId).push({ collection: col, origIndex });
+    } else {
+      rootEntries.push({ collection: col, origIndex });
+    }
+  });
+
+  const ordered = [];
+  const visitedIndices = new Set();
+
+  const walk = (entry, depth) => {
+    if (visitedIndices.has(entry.origIndex)) return;
+    visitedIndices.add(entry.origIndex);
+
+    const col = entry.collection;
+    const parentEntry = col?.parentCollectionId ? byId.get(col.parentCollectionId) : null;
+    const childEntries = col?.id ? (childrenMap.get(col.id) || []) : [];
+
+    ordered.push({
+      collection: col,
+      origIndex: entry.origIndex,
+      depth,
+      parentName: col?.parentCollectionName || parentEntry?.collection?.collectionName || parentEntry?.collection?.name || null,
+      childCount: childEntries.length,
+    });
+
+    childEntries.forEach((child) => walk(child, depth + 1));
+  };
+
+  rootEntries.forEach((entry) => walk(entry, 0));
+
+  // Append any unvisited entries (e.g. legacy circular parent IDs) safely at root depth
+  collections.forEach((col, origIndex) => {
+    if (!visitedIndices.has(origIndex)) {
+      walk({ collection: col, origIndex }, 0);
+    }
+  });
+
+  return ordered;
+};
+
+/**
+ * Returns collections that can safely be selected as a parent without introducing self or descendant cycles.
+ */
+export const getEligibleParentCollections = (collections = [], excludeCollectionId = null) => {
+  const tree = buildCollectionTreeList(collections);
+  if (!excludeCollectionId) {
+    return tree.filter((item) => Boolean(item.collection?.id));
+  }
+
+  const childrenByParentId = new Map();
+  collections.forEach((col) => {
+    if (col?.id && col?.parentCollectionId) {
+      if (!childrenByParentId.has(col.parentCollectionId)) {
+        childrenByParentId.set(col.parentCollectionId, []);
+      }
+      childrenByParentId.get(col.parentCollectionId).push(col.id);
+    }
+  });
+
+  const blockedIds = new Set([excludeCollectionId]);
+  const queue = [excludeCollectionId];
+  while (queue.length > 0) {
+    const currentId = queue.shift();
+    const childIds = childrenByParentId.get(currentId) || [];
+    for (const cid of childIds) {
+      if (!blockedIds.has(cid)) {
+        blockedIds.add(cid);
+        queue.push(cid);
+      }
+    }
+  }
+
+  return tree.filter((item) => item.collection?.id && !blockedIds.has(item.collection.id));
+};

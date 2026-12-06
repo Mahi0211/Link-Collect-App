@@ -66,7 +66,9 @@ const parseSocialLinks = (raw) => {
       });
       return dict;
     }
-  } catch {}
+  } catch {
+    /* ignore malformed socialLinksJson */
+  }
   return {};
 };
 
@@ -494,9 +496,6 @@ export function EditProfilePage({
 
   // Connected socials count from user DB record
   const connectedSocialsCount = Object.keys(socialLinks).filter((k) => Boolean(socialLinks[k])).length;
-
-  // Curators strictly from DB friendships
-  const displayCurators = Array.isArray(friendsList) ? friendsList : [];
 
   // Helper formatting for social platforms
   const formatPlatformName = (key) => {
@@ -1469,7 +1468,7 @@ export function EditProfilePage({
                 }}
               >
                 {Object.entries(socialLinks)
-                  .filter(([_, val]) => Boolean(val))
+                  .filter(([, val]) => Boolean(val))
                   .map(([key, val]) => {
                     const handleText = typeof val === 'object' && val !== null
                       ? (val.handle || val.url || val.value || JSON.stringify(val))

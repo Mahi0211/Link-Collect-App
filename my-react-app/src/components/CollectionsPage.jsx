@@ -18,7 +18,7 @@ import {
   Bookmark,
 } from 'lucide-react';
 import { themes } from '../utils/themes';
-import { getDomainName } from '../utils/linkUtils';
+import { getDomainName, buildCollectionTreeList, getEligibleParentCollections } from '../utils/linkUtils';
 
 export function CollectionsPage({
   collections = [],
@@ -38,12 +38,13 @@ export function CollectionsPage({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [visibilityFilter, setVisibilityFilter] = useState('all'); // 'all' | 'public' | 'private'
-  const [sortBy, setSortBy] = useState('links'); // 'links' | 'name' | 'updated'
+  const [sortBy, setSortBy] = useState('hierarchy'); // 'hierarchy' | 'links' | 'name' | 'updated'
 
   // Edit modal state
   const [editingCol, setEditingCol] = useState(null);
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
+  const [editParentId, setEditParentId] = useState('');
   const [editPublic, setEditPublic] = useState(false);
   const [editError, setEditError] = useState('');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
@@ -74,7 +75,10 @@ export function CollectionsPage({
   }, [links]);
 
   const enrichedCollections = useMemo(() => {
-    return collections.map((col, idx) => {
+    const orderedTree = buildCollectionTreeList(collections);
+    return orderedTree.map((node, treeOrder) => {
+      const col = node.collection;
+      const idx = node.origIndex;
       const colName = col.collectionName || col.name || 'Untitled Collection';
       const nameKey = colName.trim().toLowerCase();
       const matchedLinks =
@@ -100,9 +104,14 @@ export function CollectionsPage({
       return {
         col,
         index: idx,
+        treeOrder,
+        depth: node.depth,
         id: col.id,
         name: colName,
         description: col.description || '',
+        parentCollectionId: col.parentCollectionId ?? null,
+        parentCollectionName: node.parentName || null,
+        subFolderCount: node.childCount,
         isPublic: Boolean(col.isPublic),
         shareSlug: col.shareSlug || null,
         averageRating: Number(col.averageRating || 0),
@@ -124,6 +133,7 @@ export function CollectionsPage({
         return (
           entry.name.toLowerCase().includes(q) ||
           entry.description.toLowerCase().includes(q) ||
+          (entry.parentCollectionName || '').toLowerCase().includes(q) ||
           entry.domains.some((d) => d.toLowerCase().includes(q))
         );
       }
@@ -131,6 +141,9 @@ export function CollectionsPage({
     });
 
     return [...filtered].sort((a, b) => {
+      if (sortBy === 'hierarchy') {
+        return a.treeOrder - b.treeOrder;
+      }
       if (sortBy === 'name') {
         return a.name.localeCompare(b.name);
       }
@@ -149,6 +162,7 @@ export function CollectionsPage({
     setEditingCol(entry);
     setEditName(entry.name);
     setEditDesc(entry.description);
+    setEditParentId(entry.parentCollectionId ? String(entry.parentCollectionId) : '');
     setEditPublic(entry.isPublic);
     setEditError('');
   };
@@ -168,6 +182,8 @@ export function CollectionsPage({
       await onUpdateCollection?.(editingCol.id, {
         collectionName: trimmedName,
         description: editDesc.trim(),
+        parentCollectionId: editParentId ? Number(editParentId) : 0,
+        clearParent: !editParentId,
         isPublic: editPublic,
       });
       setEditingCol(null);
@@ -459,6 +475,7 @@ export function CollectionsPage({
                 cursor: 'pointer',
               }}
             >
+              <option value="hierarchy">Sort: Folder Hierarchy</option>
               <option value="links">Sort: Most Links</option>
               <option value="updated">Sort: Recently Updated</option>
               <option value="name">Sort: A – Z</option>
@@ -617,7 +634,7 @@ export function CollectionsPage({
                     </div>
                   </div>
 
-                  {/* Collection Title & Description */}
+                  {/* Collection Title & Hierarchy Badges */}
                   <h3
                     style={{
                       margin: '0 0 6px 0',
@@ -629,6 +646,41 @@ export function CollectionsPage({
                   >
                     {entry.name}
                   </h3>
+
+                  {(entry.parentCollectionName || entry.subFolderCount > 0) && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
+                      {entry.parentCollectionName && (
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            fontWeight: '600',
+                            padding: '2px 8px',
+                            borderRadius: '999px',
+                            backgroundColor: isDark ? 'rgba(99, 102, 241, 0.14)' : 'rgba(79, 70, 229, 0.08)',
+                            color: colors.accent,
+                            border: `1px solid ${colors.border}`,
+                          }}
+                        >
+                          Inside: {entry.parentCollectionName}
+                        </span>
+                      )}
+                      {entry.subFolderCount > 0 && (
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            fontWeight: '600',
+                            padding: '2px 8px',
+                            borderRadius: '999px',
+                            backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#f1f5f9',
+                            color: colors.textSecondary,
+                            border: `1px solid ${colors.border}`,
+                          }}
+                        >
+                          {entry.subFolderCount} {entry.subFolderCount === 1 ? 'sub-folder' : 'sub-folders'}
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   <p
                     style={{
@@ -864,6 +916,35 @@ export function CollectionsPage({
                   boxSizing: 'border-box',
                 }}
               />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: colors.textSecondary, marginBottom: '6px' }}>
+                Parent Folder (optional)
+              </label>
+              <select
+                data-testid="edit-collection-parent-select"
+                value={editParentId}
+                onChange={(e) => setEditParentId(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: isDark ? colors.bgTertiary : '#f8fafc',
+                  color: colors.text,
+                  fontSize: '13px',
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                }}
+              >
+                <option value="">None (Top-level folder)</option>
+                {getEligibleParentCollections(collections, editingCol?.id).map(({ collection, depth }) => (
+                  <option key={collection.id} value={String(collection.id)}>
+                    {`${depth > 0 ? `${'— '.repeat(Math.min(depth, 4))}` : ''}${collection.collectionName || collection.name}`}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div

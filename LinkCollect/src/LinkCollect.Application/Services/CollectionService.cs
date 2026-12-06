@@ -26,6 +26,8 @@ public class CollectionService : ICollectionService
                 Id = c.Id,
                 CollectionName = c.Name,
                 Description = c.Description,
+                ParentCollectionId = c.ParentCollectionId,
+                ParentCollectionName = c.ParentCollection != null ? c.ParentCollection.Name : null,
                 IsPublic = c.IsPublic,
                 ShareSlug = c.IsPublic ? c.ShareSlug : null,
                 TotalLinks = c.Links.Count,
@@ -49,11 +51,29 @@ public class CollectionService : ICollectionService
             throw new BadRequestException("A collection with this name already exists.");
         }
 
+        int? parentId = null;
+        string? parentName = null;
+        if (request.ParentCollectionId.HasValue && request.ParentCollectionId.Value > 0)
+        {
+            var parent = await _context.Collections
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Id == request.ParentCollectionId.Value && c.UserId == userId, cancellationToken);
+
+            if (parent == null)
+            {
+                throw new NotFoundException("Parent collection not found.");
+            }
+
+            parentId = parent.Id;
+            parentName = parent.Name;
+        }
+
         var collection = new Collection
         {
             UserId = userId,
             Name = trimmedName,
             Description = request.Description?.Trim(),
+            ParentCollectionId = parentId,
             IsPublic = request.IsPublic,
             ShareSlug = Collection.GenerateShareSlug(),
             CreatedAt = DateTime.UtcNow,
@@ -68,6 +88,8 @@ public class CollectionService : ICollectionService
             Id = collection.Id,
             CollectionName = collection.Name,
             Description = collection.Description,
+            ParentCollectionId = collection.ParentCollectionId,
+            ParentCollectionName = parentName,
             IsPublic = collection.IsPublic,
             ShareSlug = collection.IsPublic ? collection.ShareSlug : null,
             TotalLinks = 0,
@@ -109,6 +131,45 @@ public class CollectionService : ICollectionService
             collection.Description = request.Description.Trim();
         }
 
+        if (request.ClearParent || request.ParentCollectionId == 0)
+        {
+            collection.ParentCollectionId = null;
+        }
+        else if (request.ParentCollectionId.HasValue && request.ParentCollectionId.Value > 0)
+        {
+            var targetParentId = request.ParentCollectionId.Value;
+            if (targetParentId == collectionId)
+            {
+                throw new BadRequestException("A collection cannot be its own parent.");
+            }
+
+            var userCollections = await _context.Collections
+                .AsNoTracking()
+                .Where(c => c.UserId == userId)
+                .Select(c => new { c.Id, c.ParentCollectionId })
+                .ToListAsync(cancellationToken);
+
+            var byId = userCollections.ToDictionary(c => c.Id, c => c.ParentCollectionId);
+            if (!byId.ContainsKey(targetParentId))
+            {
+                throw new NotFoundException("Parent collection not found.");
+            }
+
+            // Walk ancestor chain of the target parent to block any circular nesting (A -> B -> A)
+            var visited = new HashSet<int> { collectionId };
+            int? cursor = targetParentId;
+            while (cursor.HasValue)
+            {
+                if (!visited.Add(cursor.Value))
+                {
+                    throw new BadRequestException("Circular sub-collection hierarchy is not allowed.");
+                }
+                cursor = byId.TryGetValue(cursor.Value, out var nextParentId) ? nextParentId : null;
+            }
+
+            collection.ParentCollectionId = targetParentId;
+        }
+
         if (request.IsPublic.HasValue)
         {
             var wasPublic = collection.IsPublic;
@@ -124,11 +185,23 @@ public class CollectionService : ICollectionService
 
         await _context.SaveChangesAsync(cancellationToken);
 
+        string? parentName = null;
+        if (collection.ParentCollectionId.HasValue)
+        {
+            parentName = await _context.Collections
+                .AsNoTracking()
+                .Where(c => c.Id == collection.ParentCollectionId.Value && c.UserId == userId)
+                .Select(c => c.Name)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
         return new CollectionDto
         {
             Id = collection.Id,
             CollectionName = collection.Name,
             Description = collection.Description,
+            ParentCollectionId = collection.ParentCollectionId,
+            ParentCollectionName = parentName,
             IsPublic = collection.IsPublic,
             ShareSlug = collection.IsPublic ? collection.ShareSlug : null,
             TotalLinks = collection.Links.Count,
@@ -150,8 +223,18 @@ public class CollectionService : ICollectionService
             throw new NotFoundException("Collection not found.");
         }
 
-        // When a collection is deleted, we can either delete links or nullify their collectionId.
-        // Let's delete the collection and its associated links so collections behave cleanly as folders.
+        // Reparent any sub-collections up one level cleanly before deleting so children are preserved and FK constraints hold
+        var childCollections = await _context.Collections
+            .Where(c => c.UserId == userId && c.ParentCollectionId == collectionId)
+            .ToListAsync(cancellationToken);
+
+        foreach (var child in childCollections)
+        {
+            child.ParentCollectionId = collection.ParentCollectionId;
+            child.UpdatedAt = DateTime.UtcNow;
+        }
+
+        // When a collection is deleted, delete its direct links so collections behave cleanly as folders.
         _context.Links.RemoveRange(collection.Links);
         _context.Collections.Remove(collection);
 

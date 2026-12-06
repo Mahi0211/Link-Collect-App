@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { X, Sparkles, ExternalLink, Shuffle, BookOpen } from 'lucide-react';
 import {
   getDomainName,
@@ -31,7 +31,7 @@ export function SurpriseMeModal({
   const imgRef = useRef(null);
 
   // Eligible pool: prefer read-later or unread links
-  const pickRandom = (excludeUrl = null) => {
+  const pickRandom = useCallback((excludeUrl = null) => {
     if (!links || links.length === 0) return null;
 
     let pool = links.filter(l => (l.isReadLater || !l.watched) && !l.isArchived);
@@ -45,11 +45,15 @@ export function SurpriseMeModal({
 
     const randomIndex = Math.floor(Math.random() * pool.length);
     return pool[randomIndex];
-  };
+  }, [links]);
 
-  const triggerShuffle = () => {
+  const currentUrl = currentLink ? (currentLink.url || currentLink.link || '') : '';
+  const currentUrlRef = useRef(currentUrl);
+  currentUrlRef.current = currentUrl;
+
+  const triggerShuffle = useCallback(() => {
     if (shuffleIntervalRef.current) clearInterval(shuffleIntervalRef.current);
-    const excludeUrl = currentLink?.url || currentLink?.link || null;
+    const excludeUrl = currentUrlRef.current || null;
     setIsShuffling(true);
     let counter = 0;
     shuffleIntervalRef.current = setInterval(() => {
@@ -62,24 +66,24 @@ export function SurpriseMeModal({
         setIsShuffling(false);
       }
     }, 60);
-  };
+  }, [pickRandom]);
 
   useEffect(() => {
+    let startRaf = null;
     if (isOpen) {
-      triggerShuffle();
+      startRaf = requestAnimationFrame(() => triggerShuffle());
     } else if (shuffleIntervalRef.current) {
       clearInterval(shuffleIntervalRef.current);
       shuffleIntervalRef.current = null;
     }
     return () => {
+      if (startRaf) cancelAnimationFrame(startRaf);
       if (shuffleIntervalRef.current) {
         clearInterval(shuffleIntervalRef.current);
         shuffleIntervalRef.current = null;
       }
     };
-  }, [isOpen]);
-
-  const currentUrl = currentLink ? (currentLink.url || currentLink.link || '') : '';
+  }, [isOpen, triggerShuffle]);
 
   // Sync saved thumbnail when currentLink changes
   useEffect(() => {

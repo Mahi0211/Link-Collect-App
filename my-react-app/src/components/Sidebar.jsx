@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Layers,
   Heart,
   Clock,
   Archive,
   Folder,
+  CornerDownRight,
   Tag,
   Plus,
   ChevronLeft,
@@ -23,6 +24,7 @@ import {
   BarChart3
 } from 'lucide-react';
 import { themes } from '../utils/themes';
+import { buildCollectionTreeList } from '../utils/linkUtils';
 
 export const Sidebar = ({
   collections,
@@ -59,16 +61,17 @@ export const Sidebar = ({
   const colors = themes[theme] || themes.dark;
   const isDark = theme === 'dark';
 
-  const [avatarFailed, setAvatarFailed] = useState(false);
-  useEffect(() => {
-    setAvatarFailed(false);
-  }, [user?.avatarUrl]);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
+  const avatarFailed = Boolean(user?.avatarUrl) && failedAvatarUrl === user.avatarUrl;
 
   const isProfileActive = activeView === 'editProfile';
   const isChatActive = activeView === 'chat';
   const [hoveredViewId, setHoveredViewId] = useState(null);
   const [dragOverColIndex, setDragOverColIndex] = useState(null);
-  const [activeBrowseTab, setActiveBrowseTab] = useState('collections'); // 'collections' | 'tags'
+  const [browseTabState, setBrowseTabState] = useState({ tab: 'collections', forTag: selectedTag });
+  const activeBrowseTab = selectedTag && browseTabState.forTag !== selectedTag ? 'tags' : browseTabState.tab;
+  const setActiveBrowseTab = (nextTab) => setBrowseTabState({ tab: nextTab, forTag: selectedTag });
+  const orderedCollections = useMemo(() => buildCollectionTreeList(collections), [collections]);
   const [hoveredBrowseTab, setHoveredBrowseTab] = useState(null);
   const [isHeaderSticky, setIsHeaderSticky] = useState(false);
 
@@ -94,12 +97,6 @@ export const Sidebar = ({
     const stuck = sentinelBottom <= containerTop + 1;
     setIsHeaderSticky((prev) => (prev === stuck ? prev : stuck));
   }, []);
-
-  useEffect(() => {
-    if (selectedTag) {
-      setActiveBrowseTab('tags');
-    }
-  }, [selectedTag]);
 
   useEffect(() => {
     const rafId = requestAnimationFrame(updateStickyState);
@@ -656,28 +653,30 @@ export const Sidebar = ({
                     No collections yet
                   </div>
                 ) : (
-                  collections.map((collection, idx) => {
-                    const isSelected = activeView === 'collection' && activeCollectionId === idx;
+                  orderedCollections.map(({ collection, origIndex, depth, parentName }) => {
+                    const isSelected = activeView === 'collection' && activeCollectionId === origIndex;
                     const nameKey = (collection.collectionName || '').trim().toLowerCase();
                     const count = (collection.id ? collectionCounts[`id_${collection.id}`] : undefined)
                       ?? collectionCounts[nameKey]
                       ?? collection.totalLinks
                       ?? (collection.links?.length || 0);
+                    const leftPad = 10 + Math.min(depth, 3) * 14;
                     return (
                       <button
-                        key={idx}
-                        data-collection-drop-id={collection.id || idx}
-                        onClick={() => handleItemSelect(() => onSelectCollection(idx))}
+                        key={collection.id || origIndex}
+                        data-collection-drop-id={collection.id || origIndex}
+                        data-depth={depth}
+                        onClick={() => handleItemSelect(() => onSelectCollection(origIndex))}
                         onDragOver={(e) => {
                           if (!onDropLinkToCollection || !collection.id) return;
                           if (e.dataTransfer.types.includes('application/x-linkcollect-link')) {
                             e.preventDefault();
                             e.dataTransfer.dropEffect = 'move';
-                            if (dragOverColIndex !== idx) setDragOverColIndex(idx);
+                            if (dragOverColIndex !== origIndex) setDragOverColIndex(origIndex);
                           }
                         }}
                         onDragLeave={() => {
-                          if (dragOverColIndex === idx) setDragOverColIndex(null);
+                          if (dragOverColIndex === origIndex) setDragOverColIndex(null);
                         }}
                         onDrop={(e) => {
                           if (!onDropLinkToCollection || !collection.id) return;
@@ -692,16 +691,17 @@ export const Sidebar = ({
                             // Ignore malformed drag payload
                           }
                         }}
+                        title={depth > 0 && parentName ? `Sub-collection of ${parentName}` : collection.collectionName}
                         style={{
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          padding: '8px 10px',
+                          padding: `8px 10px 8px ${leftPad}px`,
                           borderRadius: '8px',
-                          border: dragOverColIndex === idx
+                          border: dragOverColIndex === origIndex
                             ? `1.5px dashed ${colors.accent}`
                             : '1.5px solid transparent',
-                          backgroundColor: dragOverColIndex === idx
+                          backgroundColor: dragOverColIndex === origIndex
                             ? colors.accentLight
                             : isSelected
                             ? (isDark ? 'rgba(99, 102, 241, 0.14)' : 'rgba(79, 70, 229, 0.08)')
@@ -731,13 +731,23 @@ export const Sidebar = ({
                           style={{
                             display: 'flex',
                             alignItems: 'center',
-                            gap: '10px',
+                            gap: depth > 0 ? '6px' : '10px',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                           }}
                         >
+                          {depth > 0 && (
+                            <CornerDownRight
+                              size={12}
+                              style={{
+                                color: isSelected ? colors.accent : colors.textTertiary,
+                                flexShrink: 0,
+                                opacity: 0.75,
+                              }}
+                            />
+                          )}
                           <Folder
-                            size={15}
+                            size={depth > 0 ? 14 : 15}
                             style={{
                               color: isSelected ? colors.accent : colors.textTertiary,
                               flexShrink: 0,
@@ -1066,7 +1076,7 @@ export const Sidebar = ({
                   <img
                     src={user.avatarUrl}
                     alt={user?.name || user?.username || 'Profile'}
-                    onError={() => setAvatarFailed(true)}
+                    onError={() => setFailedAvatarUrl(user?.avatarUrl || null)}
                     style={{
                       width: '24px',
                       height: '24px',

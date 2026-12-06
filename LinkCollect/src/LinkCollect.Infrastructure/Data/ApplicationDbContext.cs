@@ -52,11 +52,17 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             entity.HasIndex(c => c.ShareSlug).IsUnique();
             entity.HasIndex(c => new { c.UserId, c.Name });
             entity.HasIndex(c => new { c.UserId, c.IsPublic });
+            entity.HasIndex(c => new { c.UserId, c.ParentCollectionId });
 
             entity.HasOne(c => c.User)
                 .WithMany(u => u.Collections)
                 .HasForeignKey(c => c.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(c => c.ParentCollection)
+                .WithMany(c => c.ChildCollections)
+                .HasForeignKey(c => c.ParentCollectionId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         // LinkItem
