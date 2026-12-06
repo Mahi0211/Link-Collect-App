@@ -21,7 +21,8 @@ import {
   Globe,
   Lock,
   MessageSquare,
-  BarChart3
+  BarChart3,
+  Trash2
 } from 'lucide-react';
 import { themes } from '../utils/themes';
 import { buildCollectionTreeList } from '../utils/linkUtils';
@@ -35,6 +36,7 @@ export const Sidebar = ({
   favoriteCount = 0,
   readLaterCount = 0,
   archiveCount = 0,
+  trashCount = 0,
   topRatedCount = 0,
   rewatchCount = 0,
   watchedCount = 0,
@@ -149,6 +151,14 @@ export const Sidebar = ({
 
   const primaryQuickView = systemViews[0];
   const bentoQuickViews = systemViews.slice(1);
+  const trashQuickView = {
+    id: 'trash',
+    label: 'Trash',
+    icon: Trash2,
+    count: trashCount,
+    color: colors.danger,
+    lightColor: colors.dangerLight,
+  };
   const insightsQuickView = {
     id: 'insights',
     label: 'Library Insights',
@@ -192,6 +202,7 @@ export const Sidebar = ({
       <button
         key={item.id}
         type="button"
+        data-testid={`sidebar-view-${item.id}`}
         onClick={() => handleItemSelect(() => onSelectView(item.id))}
         onMouseEnter={() => setHoveredViewId(item.id)}
         onMouseLeave={() => setHoveredViewId((prev) => (prev === item.id ? null : prev))}
@@ -445,6 +456,7 @@ export const Sidebar = ({
               {bentoQuickViews.map((item) => renderQuickViewCard(item, false))}
             </div>
 
+            {renderQuickViewCard(trashQuickView, true)}
             {renderQuickViewCard(insightsQuickView, true)}
           </div>
 
@@ -1270,27 +1282,6 @@ export const Sidebar = ({
                 }}
               >
                 <MessageSquare size={17} />
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: '-4px',
-                    right: '-6px',
-                    minWidth: '15px',
-                    height: '15px',
-                    padding: '0 3px',
-                    borderRadius: '8px',
-                    backgroundColor: '#10b981',
-                    color: '#ffffff',
-                    fontSize: '9.5px',
-                    fontWeight: '700',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: '0 2px 6px rgba(16, 185, 129, 0.4)',
-                  }}
-                >
-                  2
-                </span>
               </div>
               <span
                 style={{

@@ -91,38 +91,42 @@ public class LinkService : ILinkService
         {
             switch (view.ToLowerInvariant())
             {
+                case "trash":
+                    query = query.Where(l => l.IsDeleted);
+                    break;
                 case "favorites":
-                    query = query.Where(l => l.IsFavorite && !l.IsArchived);
+                    query = query.Where(l => !l.IsDeleted && l.IsFavorite && !l.IsArchived);
                     break;
                 case "readlater":
-                    query = query.Where(l => l.IsReadLater && !l.IsArchived);
+                    query = query.Where(l => !l.IsDeleted && l.IsReadLater && !l.IsArchived);
                     break;
                 case "archive":
-                    query = query.Where(l => l.IsArchived);
+                    query = query.Where(l => !l.IsDeleted && l.IsArchived);
                     break;
                 case "toprated":
-                    query = query.Where(l => l.Rating >= 4 && !l.IsArchived);
+                    query = query.Where(l => !l.IsDeleted && l.Rating >= 4 && !l.IsArchived);
                     break;
                 case "rewatch":
                 case "rewatchworthy":
-                    query = query.Where(l => l.RewatchWorthy && !l.IsArchived);
+                    query = query.Where(l => !l.IsDeleted && l.RewatchWorthy && !l.IsArchived);
                     break;
                 case "watched":
-                    query = query.Where(l => l.Watched && !l.IsArchived);
+                    query = query.Where(l => !l.IsDeleted && l.Watched && !l.IsArchived);
                     break;
                 case "everything":
-                    // Include both active and archived bookmarks for full workspace sync
+                    // Include both active and archived non-deleted bookmarks for full workspace sync
+                    query = query.Where(l => !l.IsDeleted);
                     break;
                 case "all":
                 default:
-                    // In default "all" view, do not display archived items
-                    query = query.Where(l => !l.IsArchived);
+                    // In default "all" view, do not display archived or trashed items
+                    query = query.Where(l => !l.IsDeleted && !l.IsArchived);
                     break;
             }
         }
         else
         {
-            query = query.Where(l => !l.IsArchived);
+            query = query.Where(l => !l.IsDeleted && !l.IsArchived);
         }
 
         // Filter by tag
@@ -173,7 +177,7 @@ public class LinkService : ILinkService
             .Include(l => l.Collection)
             .Include(l => l.LinkTags)
                 .ThenInclude(lt => lt.Tag)
-            .FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId, cancellationToken);
+            .FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId && !l.IsDeleted, cancellationToken);
 
         if (item == null)
         {
@@ -181,6 +185,21 @@ public class LinkService : ILinkService
         }
 
         return MapToDto(item);
+    }
+
+    public async Task<List<LinkDto>> GetTrashLinksAsync(int userId, CancellationToken cancellationToken = default)
+    {
+        var items = await _context.Links
+            .AsNoTracking()
+            .Include(l => l.Collection)
+            .Include(l => l.LinkTags)
+                .ThenInclude(lt => lt.Tag)
+            .Where(l => l.UserId == userId && l.IsDeleted)
+            .OrderByDescending(l => l.DeletedAt ?? l.UpdatedAt)
+            .ThenByDescending(l => l.Id)
+            .ToListAsync(cancellationToken);
+
+        return items.Select(MapToDto).ToList();
     }
 
     public async Task<LinkDto> CreateLinkAsync(int userId, CreateLinkDto request, CancellationToken cancellationToken = default)
@@ -258,7 +277,7 @@ public class LinkService : ILinkService
             .Include(l => l.Collection)
             .Include(l => l.LinkTags)
                 .ThenInclude(lt => lt.Tag)
-            .FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId, cancellationToken);
+            .FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId && !l.IsDeleted, cancellationToken);
 
         if (linkItem == null)
         {
@@ -355,7 +374,7 @@ public class LinkService : ILinkService
         return await GetLinkByIdAsync(userId, linkItem.Id, cancellationToken);
     }
 
-    public async Task DeleteLinkAsync(int userId, int linkId, CancellationToken cancellationToken = default)
+    public async Task DeleteLinkAsync(int userId, int linkId, bool permanent = false, CancellationToken cancellationToken = default)
     {
         var linkItem = await _context.Links
             .Include(l => l.LinkTags)
@@ -366,15 +385,80 @@ public class LinkService : ILinkService
             throw new NotFoundException("Link not found.");
         }
 
-        _context.LinkTags.RemoveRange(linkItem.LinkTags);
-        _context.Links.Remove(linkItem);
+        if (permanent || linkItem.IsDeleted)
+        {
+            _context.LinkTags.RemoveRange(linkItem.LinkTags);
+            _context.Links.Remove(linkItem);
+        }
+        else
+        {
+            var now = DateTime.UtcNow;
+            linkItem.IsDeleted = true;
+            linkItem.DeletedAt = now;
+            linkItem.UpdatedAt = now;
+        }
 
         await _context.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<LinkDto> RestoreLinkAsync(int userId, int linkId, CancellationToken cancellationToken = default)
+    {
+        var linkItem = await _context.Links
+            .FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId && l.IsDeleted, cancellationToken);
+
+        if (linkItem == null)
+        {
+            throw new NotFoundException("Trashed link not found.");
+        }
+
+        // Clear CollectionId cleanly if parent collection was removed while link was in Trash
+        if (linkItem.CollectionId.HasValue)
+        {
+            var colStillExists = await _context.Collections
+                .AsNoTracking()
+                .AnyAsync(c => c.Id == linkItem.CollectionId.Value && c.UserId == userId, cancellationToken);
+            if (!colStillExists)
+            {
+                linkItem.CollectionId = null;
+            }
+        }
+
+        linkItem.IsDeleted = false;
+        linkItem.DeletedAt = null;
+        linkItem.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return await GetLinkByIdAsync(userId, linkId, cancellationToken);
+    }
+
+    public async Task<int> EmptyTrashAsync(int userId, CancellationToken cancellationToken = default)
+    {
+        var trashedLinks = await _context.Links
+            .Include(l => l.LinkTags)
+            .Where(l => l.UserId == userId && l.IsDeleted)
+            .ToListAsync(cancellationToken);
+
+        if (trashedLinks.Count == 0)
+        {
+            return 0;
+        }
+
+        foreach (var link in trashedLinks)
+        {
+            if (link.LinkTags.Count > 0)
+            {
+                _context.LinkTags.RemoveRange(link.LinkTags);
+            }
+        }
+
+        _context.Links.RemoveRange(trashedLinks);
+        await _context.SaveChangesAsync(cancellationToken);
+        return trashedLinks.Count;
+    }
+
     public async Task<LinkDto> ToggleFavoriteAsync(int userId, int linkId, CancellationToken cancellationToken = default)
     {
-        var link = await _context.Links.FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId, cancellationToken);
+        var link = await _context.Links.FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId && !l.IsDeleted, cancellationToken);
         if (link == null) throw new NotFoundException("Link not found.");
 
         link.IsFavorite = !link.IsFavorite;
@@ -386,7 +470,7 @@ public class LinkService : ILinkService
 
     public async Task<LinkDto> ToggleReadLaterAsync(int userId, int linkId, CancellationToken cancellationToken = default)
     {
-        var link = await _context.Links.FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId, cancellationToken);
+        var link = await _context.Links.FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId && !l.IsDeleted, cancellationToken);
         if (link == null) throw new NotFoundException("Link not found.");
 
         link.IsReadLater = !link.IsReadLater;
@@ -398,7 +482,7 @@ public class LinkService : ILinkService
 
     public async Task<LinkDto> ToggleArchiveAsync(int userId, int linkId, CancellationToken cancellationToken = default)
     {
-        var link = await _context.Links.FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId, cancellationToken);
+        var link = await _context.Links.FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId && !l.IsDeleted, cancellationToken);
         if (link == null) throw new NotFoundException("Link not found.");
 
         link.IsArchived = !link.IsArchived;
@@ -410,7 +494,7 @@ public class LinkService : ILinkService
 
     public async Task<LinkDto> ToggleWatchedAsync(int userId, int linkId, CancellationToken cancellationToken = default)
     {
-        var link = await _context.Links.FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId, cancellationToken);
+        var link = await _context.Links.FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId && !l.IsDeleted, cancellationToken);
         if (link == null) throw new NotFoundException("Link not found.");
 
         link.Watched = !link.Watched;
@@ -431,7 +515,7 @@ public class LinkService : ILinkService
             throw new BadRequestException("Rating must be between 0 and 5.");
         }
 
-        var link = await _context.Links.FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId, cancellationToken);
+        var link = await _context.Links.FirstOrDefaultAsync(l => l.Id == linkId && l.UserId == userId && !l.IsDeleted, cancellationToken);
         if (link == null) throw new NotFoundException("Link not found.");
 
         link.Rating = rating;
@@ -491,7 +575,7 @@ public class LinkService : ILinkService
 
         var existingUrls = (await _context.Links
             .AsNoTracking()
-            .Where(l => l.UserId == userId)
+            .Where(l => l.UserId == userId && !l.IsDeleted)
             .Select(l => l.Url)
             .ToListAsync(cancellationToken))
             .ToHashSet(StringComparer.Ordinal);
@@ -555,7 +639,7 @@ public class LinkService : ILinkService
             .AsNoTracking()
             .Include(l => l.Collection)
             .Include(l => l.LinkTags).ThenInclude(lt => lt.Tag)
-            .Where(l => l.UserId == userId &&
+            .Where(l => l.UserId == userId && !l.IsDeleted &&
                 (l.Url == normalized ||
                  l.Url == altSlash ||
                  candidateDomains.Contains(l.Domain.ToLower()) ||
@@ -683,18 +767,59 @@ public class LinkService : ILinkService
             return new BulkActionResultDto { SuccessCount = 0, FailedCount = 0, Message = "No links provided." };
         }
 
+        var action = request.Action?.Trim().ToLowerInvariant() ?? "";
+        var includeDeletedTarget = action == "restore" || action == "permanentdelete";
+
         var links = await _context.Links
             .Include(l => l.LinkTags)
                 .ThenInclude(lt => lt.Tag)
-            .Where(l => l.UserId == userId && request.LinkIds.Contains(l.Id))
+            .Where(l => l.UserId == userId && request.LinkIds.Contains(l.Id) && (includeDeletedTarget || !l.IsDeleted))
             .ToListAsync(cancellationToken);
 
         int count = 0;
-        var action = request.Action?.Trim().ToLowerInvariant() ?? "";
 
         switch (action)
         {
             case "delete":
+                var deletedNow = DateTime.UtcNow;
+                foreach (var link in links)
+                {
+                    link.IsDeleted = true;
+                    link.DeletedAt = deletedNow;
+                    link.UpdatedAt = deletedNow;
+                    count++;
+                }
+                break;
+
+            case "restore":
+                var ownedCollectionIds = (await _context.Collections
+                    .AsNoTracking()
+                    .Where(c => c.UserId == userId)
+                    .Select(c => c.Id)
+                    .ToListAsync(cancellationToken))
+                    .ToHashSet();
+
+                foreach (var link in links.Where(l => l.IsDeleted))
+                {
+                    if (link.CollectionId.HasValue && !ownedCollectionIds.Contains(link.CollectionId.Value))
+                    {
+                        link.CollectionId = null;
+                    }
+                    link.IsDeleted = false;
+                    link.DeletedAt = null;
+                    link.UpdatedAt = DateTime.UtcNow;
+                    count++;
+                }
+                break;
+
+            case "permanentdelete":
+                foreach (var link in links)
+                {
+                    if (link.LinkTags.Count > 0)
+                    {
+                        _context.LinkTags.RemoveRange(link.LinkTags);
+                    }
+                }
                 _context.Links.RemoveRange(links);
                 count = links.Count;
                 break;
@@ -850,7 +975,9 @@ public class LinkService : ILinkService
         {
             "makepublic" or "public" => $"made {count} link(s) public",
             "makeprivate" or "private" => $"made {count} link(s) private",
-            "delete" => $"deleted {count} link(s)",
+            "delete" => $"moved {count} link(s) to Trash",
+            "restore" => $"restored {count} link(s) from Trash",
+            "permanentdelete" => $"permanently deleted {count} link(s)",
             "move" => $"moved {count} link(s)",
             "favorite" => $"added {count} link(s) to favorites",
             "unfavorite" => $"removed {count} link(s) from favorites",
@@ -1071,7 +1198,7 @@ public class LinkService : ILinkService
             .AsNoTracking()
             .Include(l => l.LinkTags)
                 .ThenInclude(lt => lt.Tag)
-            .Where(l => l.CollectionId == col.Id && l.IsPublic && !l.IsArchived && l.UserId == col.UserId)
+            .Where(l => l.CollectionId == col.Id && !l.IsDeleted && l.IsPublic && !l.IsArchived && l.UserId == col.UserId)
             .OrderByDescending(l => l.CreatedAt)
             .ToListAsync(cancellationToken);
 
@@ -1100,7 +1227,7 @@ public class LinkService : ILinkService
             .Select(t => new
             {
                 t.Name,
-                Count = t.LinkTags.Count(lt => lt.LinkItem != null && !lt.LinkItem.IsArchived)
+                Count = t.LinkTags.Count(lt => lt.LinkItem != null && !lt.LinkItem.IsDeleted && !lt.LinkItem.IsArchived)
             })
             .ToListAsync(cancellationToken);
 
@@ -1417,6 +1544,8 @@ public class LinkService : ILinkService
             IsFavorite = l.IsFavorite,
             IsReadLater = l.IsReadLater,
             IsArchived = l.IsArchived,
+            IsDeleted = l.IsDeleted,
+            DeletedAt = l.DeletedAt,
             Rating = l.Rating,
             Review = l.Review,
             Watched = l.Watched,

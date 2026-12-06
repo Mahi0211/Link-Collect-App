@@ -305,8 +305,31 @@ class ApiClient {
     });
   }
 
-  async deleteLink(id) {
-    return await this.request(`/links/${id}`, {
+  async deleteLink(id, permanent = false) {
+    const query = permanent ? '?permanent=true' : '';
+    return await this.request(`/links/${id}${query}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async getTrashLinks() {
+    return await this.request('/links/trash');
+  }
+
+  async restoreLink(id) {
+    return await this.request(`/links/${id}/restore`, {
+      method: 'POST',
+    });
+  }
+
+  async permanentDeleteLink(id) {
+    return await this.request(`/links/${id}/permanent`, {
+      method: 'DELETE',
+    });
+  }
+
+  async emptyTrash() {
+    return await this.request('/links/trash', {
       method: 'DELETE',
     });
   }

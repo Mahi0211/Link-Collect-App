@@ -25,7 +25,9 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeft,
-  Loader2
+  Loader2,
+  Trash2,
+  RotateCcw
 } from 'lucide-react';
 import { themes } from '../utils/themes';
 import { Sidebar } from './Sidebar';
@@ -73,7 +75,10 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
 
   // Backend links & loading state
   const [dbLinks, setDbLinks] = useState(null);
+  const [trashLinks, setTrashLinks] = useState([]);
+  const [confirmEmptyTrash, setConfirmEmptyTrash] = useState(false);
   const [isLoadingApi, setIsLoadingApi] = useState(true);
+  const toastTimerRef = useRef(null);
 
   // Collections state (initialized with local additions, never global sample data)
   const [collections, setCollections] = useState(() => {
@@ -120,9 +125,10 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     const loadApiData = async () => {
       setIsLoadingApi(true);
       try {
-        const [apiCols, apiLinks, apiReqs] = await Promise.all([
+        const [apiCols, apiLinks, apiTrash, apiReqs] = await Promise.all([
           api.getCollections().catch(() => null),
           api.getLinks({ view: 'everything' }).catch(() => null),
+          api.getTrashLinks().catch(() => null),
           api.getPendingFriendRequests().catch(() => null),
         ]);
 
@@ -136,6 +142,11 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
             setDbLinks(apiLinks);
           } else {
             setDbLinks([]);
+          }
+          if (apiTrash && Array.isArray(apiTrash)) {
+            setTrashLinks(apiTrash);
+          } else {
+            setTrashLinks([]);
           }
           if (apiReqs && Array.isArray(apiReqs)) {
             setPendingRequestsCount(apiReqs.length);
@@ -378,12 +389,21 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
   const colors = themes[theme] || themes.dark;
   const isDark = theme === 'dark';
 
-  // Show Toast Helper
-  const showToast = (message, type = 'success') => {
-    setToast({ message, type });
-    setTimeout(() => {
+  // Show Toast Helper (supports optional Undo action)
+  const showToast = (message, type = 'success', actionOptions = null) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setToast({
+      message,
+      type,
+      actionLabel: actionOptions?.actionLabel || null,
+      onAction: actionOptions?.onAction || null,
+    });
+    toastTimerRef.current = setTimeout(() => {
       setToast(null);
-    }, 3200);
+      toastTimerRef.current = null;
+    }, actionOptions?.onAction ? 6000 : 3200);
   };
 
   // Sync theme
@@ -482,11 +502,17 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         setDbLinks(freshLinks);
       }
 
-      // Refresh collections to update public link counts if visibility or collection changed
+      // Refresh collections and trash when visibility, collection, or deletion state changed
       if (['makePublic', 'makePrivate', 'move', 'delete', 'archive', 'unarchive'].includes(action)) {
-        const refreshedCols = await api.getCollections().catch(() => null);
+        const [refreshedCols, refreshedTrash] = await Promise.all([
+          api.getCollections().catch(() => null),
+          action === 'delete' ? api.getTrashLinks().catch(() => null) : Promise.resolve(null),
+        ]);
         if (refreshedCols && Array.isArray(refreshedCols)) {
           setCollections(refreshedCols);
+        }
+        if (refreshedTrash && Array.isArray(refreshedTrash)) {
+          setTrashLinks(refreshedTrash);
         }
       }
 
@@ -496,7 +522,14 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         ? `Successfully made ${currentSelectedIds.length} link(s) private.`
         : 'Bulk operation completed!';
 
-      showToast(res?.message || fallbackMsg, 'success');
+      if (action === 'delete') {
+        showToast(res?.message || `Moved ${currentSelectedIds.length} link(s) to Trash.`, 'info', {
+          actionLabel: 'Undo',
+          onAction: () => handleRestoreLinksBatch(currentSelectedIds),
+        });
+      } else {
+        showToast(res?.message || fallbackMsg, 'success');
+      }
       setSelectedLinkIds([]);
     } catch (err) {
       showToast(err.message || 'Bulk operation failed.', 'error');
@@ -934,27 +967,99 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     }
   };
 
-  // Delete Link
-  const handleDeleteLink = (urlToDelete, colName) => {
+  // Restore & Trash Management
+  const handleRestoreLink = async (linkId) => {
+    try {
+      await api.restoreLink(linkId);
+      setTrashLinks((prev) => prev.filter((l) => l.id !== linkId));
+      const [freshLinks, freshCols] = await Promise.all([
+        api.getLinks({ view: 'everything' }).catch(() => null),
+        api.getCollections().catch(() => null),
+      ]);
+      if (Array.isArray(freshLinks)) setDbLinks(freshLinks);
+      if (Array.isArray(freshCols)) setCollections(freshCols);
+      showToast('Restored bookmark from Trash!', 'success');
+    } catch (err) {
+      showToast(err.message || 'Failed to restore bookmark', 'error');
+    }
+  };
+
+  const handleRestoreLinksBatch = async (linkIds) => {
+    if (!Array.isArray(linkIds) || linkIds.length === 0) return;
+    try {
+      await api.executeBulkAction({ linkIds, action: 'restore' });
+      const [freshLinks, freshCols, freshTrash] = await Promise.all([
+        api.getLinks({ view: 'everything' }).catch(() => null),
+        api.getCollections().catch(() => null),
+        api.getTrashLinks().catch(() => null),
+      ]);
+      if (Array.isArray(freshLinks)) setDbLinks(freshLinks);
+      if (Array.isArray(freshCols)) setCollections(freshCols);
+      if (Array.isArray(freshTrash)) setTrashLinks(freshTrash);
+      showToast(`Restored ${linkIds.length} bookmark${linkIds.length === 1 ? '' : 's'} from Trash!`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Failed to restore bookmarks', 'error');
+    }
+  };
+
+  const handlePermanentDeleteLink = async (linkId) => {
+    try {
+      await api.permanentDeleteLink(linkId);
+      setTrashLinks((prev) => prev.filter((l) => l.id !== linkId));
+      showToast('Permanently deleted bookmark', 'info');
+    } catch (err) {
+      showToast(err.message || 'Failed to delete bookmark permanently', 'error');
+    }
+  };
+
+  const handleEmptyTrash = async () => {
+    try {
+      await api.emptyTrash();
+      setTrashLinks([]);
+      setConfirmEmptyTrash(false);
+      showToast('Emptied Trash', 'info');
+    } catch (err) {
+      showToast(err.message || 'Failed to empty Trash', 'error');
+    }
+  };
+
+  // Delete Link (Soft Delete to Trash with Undo Toast)
+  const handleDeleteLink = async (urlToDelete, colName) => {
     const targetItem = allLinks.find((l) => l.url === urlToDelete);
     if (targetItem?.id) {
-      api.deleteLink(targetItem.id).catch((err) => console.warn(err));
       setDbLinks((prev) => (prev || []).filter((l) => l.id !== targetItem.id));
-    }
-
-    const updated = collections.map((col) => {
-      if (col.collectionName === colName) {
-        return {
-          ...col,
-          links: (col.links || []).filter((l) => l !== urlToDelete),
-          totalLinks: Math.max(0, (col.totalLinks || (col.links ? col.links.length : 0)) - 1),
-        };
+      setTrashLinks((prev) => [{ ...targetItem, isDeleted: true, deletedAt: new Date().toISOString() }, ...prev]);
+      try {
+        await api.deleteLink(targetItem.id);
+        const [freshCols, freshTrash] = await Promise.all([
+          api.getCollections().catch(() => null),
+          api.getTrashLinks().catch(() => null),
+        ]);
+        if (Array.isArray(freshCols)) setCollections(freshCols);
+        if (Array.isArray(freshTrash)) setTrashLinks(freshTrash);
+        showToast(`Moved "${targetItem.title || 'bookmark'}" to Trash`, 'info', {
+          actionLabel: 'Undo',
+          onAction: () => handleRestoreLink(targetItem.id),
+        });
+      } catch (err) {
+        console.warn(err);
+        showToast(err.message || 'Failed to delete bookmark', 'error');
       }
-      return col;
-    });
-    saveCollections(updated);
-    setFavorites((prev) => prev.filter((u) => u !== urlToDelete));
-    setReadLater((prev) => prev.filter((u) => u !== urlToDelete));
+    } else {
+      const updated = collections.map((col) => {
+        if (col.collectionName === colName) {
+          return {
+            ...col,
+            links: (col.links || []).filter((l) => l !== urlToDelete),
+            totalLinks: Math.max(0, (col.totalLinks || (col.links ? col.links.length : 0)) - 1),
+          };
+        }
+        return col;
+      });
+      saveCollections(updated);
+      setFavorites((prev) => prev.filter((u) => u !== urlToDelete));
+      setReadLater((prev) => prev.filter((u) => u !== urlToDelete));
+    }
   };
 
   // Visibility toggle for individual links
@@ -1342,6 +1447,23 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
       list = allLinks.filter((item) => item.isReadLater && !item.isArchived);
     } else if (activeView === 'archive') {
       list = allLinks.filter((item) => item.isArchived);
+    } else if (activeView === 'trash') {
+      list = trashLinks.map((l, index) => ({
+        id: l.id,
+        link: l.url,
+        url: l.url,
+        collectionName: l.collectionName || '',
+        collectionId: l.collectionId,
+        title: l.title || getPageTitle(l.url),
+        domain: l.domain || getDomainName(l.url),
+        customTags: l.customTags || [],
+        notes: l.notes || '',
+        thumbnailUrl: l.thumbnailUrl ?? null,
+        isDeleted: true,
+        deletedAt: l.deletedAt,
+        createdAt: l.createdAt,
+        _origIndex: index,
+      }));
     } else if (activeView === 'collection') {
       const activeCol = collections[activeCollectionId];
       if (activeCol) {
@@ -1472,7 +1594,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     }
 
     return sorted;
-  }, [allLinks, activeView, activeCollectionId, collections, selectedTag, searchQuery, parsedSearch, sortOption, filters, friendLinks, activeFriendCol, healthFilter, linkStatusMap]);
+  }, [allLinks, trashLinks, activeView, activeCollectionId, collections, selectedTag, searchQuery, parsedSearch, sortOption, filters, friendLinks, activeFriendCol, healthFilter, linkStatusMap]);
 
   // Paginated links for Grid and List views
   const paginatedLinks = useMemo(() => {
@@ -1539,6 +1661,12 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         subtitle: `${archiveCount} archived bookmarks`,
       };
     }
+    if (activeView === 'trash') {
+      return {
+        title: 'Trash',
+        subtitle: `${trashLinks.length} deleted bookmark${trashLinks.length === 1 ? '' : 's'} — restore items or permanently remove them`,
+      };
+    }
     if (activeView === 'chat') {
       return {
         title: 'Chat & Collaboration',
@@ -1582,7 +1710,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
       };
     }
     return { title: 'Bookmarks', subtitle: '' };
-  }, [activeView, activeCollectionId, collections, collectionCounts, searchQuery, selectedTag, displayedLinks.length, activeBookmarkCount, favoriteCount, readLaterCount, archiveCount, topRatedCount, rewatchCount, watchedCount, allTags.length, isLoadingApi, selectedFriend, activeFriendCol, friendLinks.length]);
+  }, [activeView, activeCollectionId, collections, collectionCounts, searchQuery, selectedTag, displayedLinks.length, activeBookmarkCount, favoriteCount, readLaterCount, archiveCount, trashLinks.length, topRatedCount, rewatchCount, watchedCount, allTags.length, isLoadingApi, selectedFriend, activeFriendCol, friendLinks.length]);
 
   return (
     <div
@@ -1617,6 +1745,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         favoriteCount={favoriteCount}
         readLaterCount={readLaterCount}
         archiveCount={archiveCount}
+        trashCount={trashLinks.length}
         topRatedCount={topRatedCount}
         rewatchCount={rewatchCount}
         watchedCount={watchedCount}
@@ -2004,9 +2133,75 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
               </p>
             </div>
 
-            {/* Action Buttons: Add to Collection, Health Check & Filters */}
+            {/* Action Buttons: Add to Collection, Health Check & Filters (or Empty Trash) */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              {activeView !== 'friendProfile' && activeView !== 'friendCollection' && (
+              {activeView === 'trash' ? (
+                trashLinks.length > 0 && (
+                  confirmEmptyTrash ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <button
+                        type="button"
+                        data-testid="confirm-empty-trash-btn"
+                        onClick={handleEmptyTrash}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '8px 14px',
+                          borderRadius: '8px',
+                          backgroundColor: '#ef4444',
+                          color: '#ffffff',
+                          border: 'none',
+                          fontSize: '12.5px',
+                          fontWeight: '600',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Trash2 size={14} />
+                        <span>Confirm Empty Trash ({trashLinks.length})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmEmptyTrash(false)}
+                        style={{
+                          padding: '8px 12px',
+                          borderRadius: '8px',
+                          border: `1px solid ${colors.border}`,
+                          backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#ffffff',
+                          color: colors.textSecondary,
+                          fontSize: '12.5px',
+                          fontWeight: '600',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="empty-trash-btn"
+                      onClick={() => setConfirmEmptyTrash(true)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '8px 14px',
+                        borderRadius: '8px',
+                        backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                        color: '#ef4444',
+                        border: '1px solid rgba(239, 68, 68, 0.35)',
+                        fontSize: '12.5px',
+                        fontWeight: '600',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Trash2 size={14} />
+                      <span>Empty Trash</span>
+                    </button>
+                  )
+                )
+              ) : activeView !== 'friendProfile' && activeView !== 'friendCollection' && (
                 <>
                   <button
                     type="button"
@@ -2790,7 +2985,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
                   ? `Try adjusting your filter criteria or click below to reset active filters.`
                   : `Start collecting links, articles, and websites to keep your workspace organized.`}
               </p>
-              {activeView !== 'friendCollection' && (
+              {activeView !== 'friendCollection' && activeView !== 'trash' && (
                 <button
                   onClick={() => {
                     if (searchInput || searchQuery) {
@@ -2827,6 +3022,104 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
                     : '+ Add First Link'}
                 </button>
               )}
+            </div>
+          ) : activeView === 'trash' ? (
+            /* Soft-Deleted Trash Recovery View */
+            <div data-testid="trash-view-list" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {paginatedLinks.map((item) => (
+                <div
+                  key={item.id}
+                  data-testid={`trash-item-${item.id}`}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '12px',
+                    padding: '14px 16px',
+                    borderRadius: '12px',
+                    backgroundColor: colors.cardBg,
+                    border: `1px solid ${colors.border}`,
+                  }}
+                >
+                  <div style={{ minWidth: 0, flex: '1 1 280px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                      <span style={{ fontSize: '14px', fontWeight: '600', color: colors.text }}>
+                        {item.title || item.url}
+                      </span>
+                      {item.collectionName && (
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            padding: '2px 8px',
+                            borderRadius: '999px',
+                            backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#f1f5f9',
+                            color: colors.textSecondary,
+                          }}
+                        >
+                          {item.collectionName}
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: '12px',
+                        color: colors.textTertiary,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {item.domain} • Deleted {item.deletedAt ? new Date(item.deletedAt).toLocaleString() : 'recently'}
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      data-testid={`trash-restore-btn-${item.id}`}
+                      onClick={() => handleRestoreLink(item.id)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        padding: '7px 12px',
+                        borderRadius: '8px',
+                        border: `1px solid ${colors.border}`,
+                        backgroundColor: colors.accentLight,
+                        color: colors.accent,
+                        fontSize: '12px',
+                        fontWeight: '600',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <RotateCcw size={13} />
+                      <span>Restore</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`trash-perm-delete-btn-${item.id}`}
+                      onClick={() => handlePermanentDeleteLink(item.id)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        padding: '7px 12px',
+                        borderRadius: '8px',
+                        border: '1px solid rgba(239, 68, 68, 0.35)',
+                        backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                        color: '#ef4444',
+                        fontSize: '12px',
+                        fontWeight: '600',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Trash2 size={13} />
+                      <span>Delete Forever</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           ) : viewMode === 'kanban' ? (
             /* Kanban Board Mode */
@@ -3273,7 +3566,17 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
       />
 
       {/* Toast Notification Container */}
-      <Toast toast={toast} onClose={() => setToast(null)} theme={theme} />
+      <Toast
+        toast={toast}
+        onClose={() => {
+          if (toastTimerRef.current) {
+            clearTimeout(toastTimerRef.current);
+            toastTimerRef.current = null;
+          }
+          setToast(null);
+        }}
+        theme={theme}
+      />
     </div>
   );
 }

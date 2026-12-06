@@ -45,7 +45,7 @@ public class SocialService : ISocialService
                 OwnerId = friend.Id,
                 OwnerUsername = friend.Username,
                 OwnerName = friend.Name,
-                TotalLinks = c.Links.Count(l => l.IsPublic && !l.IsArchived),
+                TotalLinks = c.Links.Count(l => !l.IsDeleted && l.IsPublic && !l.IsArchived),
                 AverageRating = c.Ratings.Any() ? Math.Round(c.Ratings.Average(r => r.Score), 1) : 0,
                 TotalRatings = c.Ratings.Count,
                 CurrentUserRating = c.Ratings.Where(r => r.UserId == currentUserId).Select(r => (int?)r.Score).FirstOrDefault(),
@@ -70,7 +70,7 @@ public class SocialService : ISocialService
                 OwnerId = c.UserId,
                 OwnerUsername = c.User != null ? c.User.Username : "",
                 OwnerName = c.User != null ? c.User.Name : "",
-                TotalLinks = c.Links.Count(l => l.IsPublic && !l.IsArchived),
+                TotalLinks = c.Links.Count(l => !l.IsDeleted && l.IsPublic && !l.IsArchived),
                 AverageRating = c.Ratings.Any() ? Math.Round(c.Ratings.Average(r => r.Score), 1) : 0,
                 TotalRatings = c.Ratings.Count,
                 CurrentUserRating = c.Ratings.Where(r => r.UserId == currentUserId).Select(r => (int?)r.Score).FirstOrDefault(),
@@ -114,7 +114,7 @@ public class SocialService : ISocialService
             .Include(l => l.Collection)
             .Include(l => l.LinkTags)
                 .ThenInclude(lt => lt.Tag)
-            .Where(l => l.CollectionId == collectionId && l.IsPublic && !l.IsArchived)
+            .Where(l => !l.IsDeleted && l.CollectionId == collectionId && l.IsPublic && !l.IsArchived)
             .OrderByDescending(l => l.CreatedAt)
             .ToListAsync(cancellationToken);
 
@@ -254,7 +254,7 @@ public class SocialService : ISocialService
             .Include(l => l.Collection)
             .Include(l => l.LinkTags)
                 .ThenInclude(lt => lt.Tag)
-            .Where(l => friendIds.Contains(l.UserId) && l.IsPublic && !l.IsArchived)
+            .Where(l => !l.IsDeleted && friendIds.Contains(l.UserId) && l.IsPublic && !l.IsArchived)
             .OrderByDescending(l => l.CreatedAt)
             .ThenByDescending(l => l.Id)
             .Take(safeLimit)

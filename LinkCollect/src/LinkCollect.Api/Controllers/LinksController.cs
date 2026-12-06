@@ -48,6 +48,14 @@ public class LinksController : BaseApiController
         return Ok(result);
     }
 
+    [HttpGet("trash")]
+    public async Task<ActionResult<List<LinkDto>>> GetTrashLinks(CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        var links = await _linkService.GetTrashLinksAsync(userId, cancellationToken);
+        return Ok(links);
+    }
+
     [HttpGet("{id:int}")]
     public async Task<ActionResult<LinkDto>> GetLinkById(int id, CancellationToken cancellationToken)
     {
@@ -73,11 +81,35 @@ public class LinksController : BaseApiController
     }
 
     [HttpDelete("{id:int}")]
-    public async Task<IActionResult> DeleteLink(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> DeleteLink(int id, [FromQuery] bool permanent = false, CancellationToken cancellationToken = default)
     {
         var userId = GetUserId();
-        await _linkService.DeleteLinkAsync(userId, id, cancellationToken);
+        await _linkService.DeleteLinkAsync(userId, id, permanent, cancellationToken);
         return NoContent();
+    }
+
+    [HttpPost("{id:int}/restore")]
+    public async Task<ActionResult<LinkDto>> RestoreLink(int id, CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        var restored = await _linkService.RestoreLinkAsync(userId, id, cancellationToken);
+        return Ok(restored);
+    }
+
+    [HttpDelete("{id:int}/permanent")]
+    public async Task<IActionResult> PermanentDeleteLink(int id, CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        await _linkService.DeleteLinkAsync(userId, id, permanent: true, cancellationToken);
+        return NoContent();
+    }
+
+    [HttpDelete("trash")]
+    public async Task<ActionResult<object>> EmptyTrash(CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        var removedCount = await _linkService.EmptyTrashAsync(userId, cancellationToken);
+        return Ok(new { message = $"Permanently deleted {removedCount} link(s) from Trash.", count = removedCount });
     }
 
     [HttpPatch("{id:int}/favorite")]

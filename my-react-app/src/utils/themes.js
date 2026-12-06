@@ -12,8 +12,8 @@ export const themes = {
     borderLight: 'rgba(0, 0, 0, 0.04)',
     borderActive: '#6366F1',
     text: '#0F172A', // Slate 900
-    textSecondary: '#475569', // Slate 600
-    textTertiary: '#94A3B8', // Slate 400
+    textSecondary: '#334155', // Slate 700
+    textTertiary: '#475569', // Slate 600 (>= 6:1 contrast on #FFFFFF / #F8FAFC)
     accent: '#4F46E5', // Indigo 600
     accentHover: '#4338CA',
     accentLight: 'rgba(79, 70, 229, 0.08)',
@@ -53,8 +53,8 @@ export const themes = {
     borderLight: 'rgba(255, 255, 255, 0.04)',
     borderActive: '#818CF8',
     text: '#F4F4F5', // Zinc 100
-    textSecondary: '#A1A1AA', // Zinc 400
-    textTertiary: '#71717A', // Zinc 500
+    textSecondary: '#D4D4D8', // Zinc 300
+    textTertiary: '#9CA3AF', // Gray 400 (>= 6:1 contrast on #141417 / #0D0D10)
     accent: '#6366F1', // Indigo 500
     accentHover: '#818CF8',
     accentLight: 'rgba(99, 102, 241, 0.16)',

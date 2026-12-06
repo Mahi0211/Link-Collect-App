@@ -193,6 +193,9 @@ namespace LinkCollect.Infrastructure.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("Domain")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -200,6 +203,11 @@ namespace LinkCollect.Infrastructure.Data.Migrations
 
                     b.Property<bool>("IsArchived")
                         .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false);
 
                     b.Property<bool>("IsFavorite")
                         .HasColumnType("tinyint(1)");
@@ -276,6 +284,10 @@ namespace LinkCollect.Infrastructure.Data.Migrations
                     b.HasIndex("UserId", "CollectionId", "IsArchived");
 
                     b.HasIndex("UserId", "IsArchived", "CreatedAt");
+
+                    b.HasIndex("UserId", "IsDeleted", "DeletedAt");
+
+                    b.HasIndex("UserId", "IsDeleted", "IsArchived", "CreatedAt");
 
                     b.ToTable("Links");
                 });

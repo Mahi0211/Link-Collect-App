@@ -25,9 +25,12 @@ public interface ILinkService
         CancellationToken cancellationToken = default);
 
     Task<LinkDto> GetLinkByIdAsync(int userId, int linkId, CancellationToken cancellationToken = default);
+    Task<List<LinkDto>> GetTrashLinksAsync(int userId, CancellationToken cancellationToken = default);
     Task<LinkDto> CreateLinkAsync(int userId, CreateLinkDto request, CancellationToken cancellationToken = default);
     Task<LinkDto> UpdateLinkAsync(int userId, int linkId, UpdateLinkDto request, CancellationToken cancellationToken = default);
-    Task DeleteLinkAsync(int userId, int linkId, CancellationToken cancellationToken = default);
+    Task DeleteLinkAsync(int userId, int linkId, bool permanent = false, CancellationToken cancellationToken = default);
+    Task<LinkDto> RestoreLinkAsync(int userId, int linkId, CancellationToken cancellationToken = default);
+    Task<int> EmptyTrashAsync(int userId, CancellationToken cancellationToken = default);
 
     Task<LinkDto> ToggleFavoriteAsync(int userId, int linkId, CancellationToken cancellationToken = default);
     Task<LinkDto> ToggleReadLaterAsync(int userId, int linkId, CancellationToken cancellationToken = default);

@@ -74,12 +74,15 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             entity.Property(l => l.Domain).HasMaxLength(255);
             entity.Property(l => l.ThumbnailUrl).HasColumnType("longtext");
             entity.Property(l => l.IsPublic).HasDefaultValue(false);
+            entity.Property(l => l.IsDeleted).HasDefaultValue(false);
 
             entity.HasIndex(l => l.UserId);
             entity.HasIndex(l => l.CollectionId);
             entity.HasIndex(l => new { l.UserId, l.IsFavorite });
             entity.HasIndex(l => new { l.UserId, l.IsReadLater });
             entity.HasIndex(l => new { l.UserId, l.IsArchived });
+            entity.HasIndex(l => new { l.UserId, l.IsDeleted, l.DeletedAt });
+            entity.HasIndex(l => new { l.UserId, l.IsDeleted, l.IsArchived, l.CreatedAt });
             entity.HasIndex(l => new { l.UserId, l.IsPublic });
             entity.HasIndex(l => new { l.CollectionId, l.IsPublic });
             entity.HasIndex(l => new { l.UserId, l.IsArchived, l.CreatedAt });

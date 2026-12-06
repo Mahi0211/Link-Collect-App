@@ -19,6 +19,8 @@ public class LinkDto
     public bool IsFavorite { get; set; }
     public bool IsReadLater { get; set; }
     public bool IsArchived { get; set; }
+    public bool IsDeleted { get; set; }
+    public DateTime? DeletedAt { get; set; }
 
     public int Rating { get; set; }
     public string Review { get; set; } = string.Empty;

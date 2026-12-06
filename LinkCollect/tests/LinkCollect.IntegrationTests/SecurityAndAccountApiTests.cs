@@ -524,6 +524,50 @@ public class SecurityAndAccountApiTests : IClassFixture<LinkCollectWebApplicatio
         Assert.Null(promoted.ParentCollectionId);
         Assert.Null(promoted.ParentCollectionName);
     }
+
+    [Fact]
+    public async Task SoftDeleteTrashLifecycle_HidesFromActiveQueriesRestoresAndPurgesCleanly()
+    {
+        var (client, _) = await CreateAuthenticatedUserAsync("trash_api_user");
+
+        var createRes = await client.PostAsJsonAsync("/api/links", new CreateLinkDto
+        {
+            Url = "https://example.org/soft-delete-test",
+            Title = "Soft Delete Target",
+            CustomTags = ["cleanup"]
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var created = await createRes.Content.ReadFromJsonAsync<LinkDto>();
+        Assert.NotNull(created);
+
+        // Soft delete
+        var delRes = await client.DeleteAsync($"/api/links/{created!.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, delRes.StatusCode);
+
+        var active = await client.GetFromJsonAsync<List<LinkDto>>("/api/links?view=everything");
+        Assert.Empty(active!);
+
+        var trash = await client.GetFromJsonAsync<List<LinkDto>>("/api/links/trash");
+        var trashedItem = Assert.Single(trash!);
+        Assert.Equal(created.Id, trashedItem.Id);
+        Assert.True(trashedItem.IsDeleted);
+
+        // Restore
+        var restoreRes = await client.PostAsync($"/api/links/{created.Id}/restore", null);
+        Assert.Equal(HttpStatusCode.OK, restoreRes.StatusCode);
+
+        active = await client.GetFromJsonAsync<List<LinkDto>>("/api/links?view=everything");
+        Assert.Single(active!);
+        Assert.Empty((await client.GetFromJsonAsync<List<LinkDto>>("/api/links/trash"))!);
+
+        // Permanent purge via bulk delete + empty trash
+        var delAgain = await client.DeleteAsync($"/api/links/{created.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, delAgain.StatusCode);
+
+        var emptyRes = await client.DeleteAsync("/api/links/trash");
+        Assert.Equal(HttpStatusCode.OK, emptyRes.StatusCode);
+        Assert.Empty((await client.GetFromJsonAsync<List<LinkDto>>("/api/links/trash"))!);
+    }
 }
 
 public class EnvironmentAndRateLimitApiTests
