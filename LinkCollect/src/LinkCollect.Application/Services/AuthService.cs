@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using LinkCollect.Application.Common.Exceptions;
 using LinkCollect.Application.Common.Interfaces;
 using LinkCollect.Application.DTOs.Auth;
@@ -11,15 +12,18 @@ public class AuthService : IAuthService
     private readonly IApplicationDbContext _context;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenService _tokenService;
+    private readonly IMemoryCache? _memoryCache;
 
     public AuthService(
         IApplicationDbContext context,
         IPasswordHasher passwordHasher,
-        ITokenService tokenService)
+        ITokenService tokenService,
+        IMemoryCache? memoryCache = null)
     {
         _context = context;
         _passwordHasher = passwordHasher;
         _tokenService = tokenService;
+        _memoryCache = memoryCache;
     }
 
     public async Task<AuthResponseDto> RegisterAsync(RegisterRequestDto request, CancellationToken cancellationToken = default)
@@ -40,19 +44,7 @@ public class AuthService : IAuthService
         }
 
         // Server-side password complexity verification
-        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8)
-        {
-            throw new BadRequestException("Password must be at least 8 characters long.");
-        }
-
-        bool hasLetter = request.Password.Any(char.IsLetter);
-        bool hasDigit = request.Password.Any(char.IsDigit);
-        bool hasSpecial = request.Password.Any(ch => !char.IsLetterOrDigit(ch));
-
-        if (!hasLetter || (!hasDigit && !hasSpecial))
-        {
-            throw new BadRequestException("Password must contain letters and at least one number or special character.");
-        }
+        ValidatePasswordStrength(request.Password);
 
         // Derive or validate unique username
         string resolvedUsername;
@@ -341,6 +333,104 @@ public class AuthService : IAuthService
         return !exists;
     }
 
+    public async Task<AuthResponseDto> ChangePasswordAsync(int userId, ChangePasswordRequestDto request, CancellationToken cancellationToken = default)
+    {
+        if (request == null || string.IsNullOrWhiteSpace(request.CurrentPassword))
+        {
+            throw new BadRequestException("Current password is required.");
+        }
+
+        ValidatePasswordStrength(request.NewPassword);
+
+        var user = await _context.Users
+            .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+        if (user == null)
+        {
+            throw new NotFoundException("User not found.");
+        }
+
+        if (!_passwordHasher.VerifyPassword(request.CurrentPassword, user.PasswordHash))
+        {
+            throw new BadRequestException("Current password is incorrect.");
+        }
+
+        if (_passwordHasher.VerifyPassword(request.NewPassword, user.PasswordHash))
+        {
+            throw new BadRequestException("New password must be different from your current password.");
+        }
+
+        user.PasswordHash = _passwordHasher.HashPassword(request.NewPassword);
+        user.TokenVersion += 1;
+        user.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        InvalidateCachedTokenVersion(userId);
+
+        var totalCollections = await _context.Collections.CountAsync(c => c.UserId == userId, cancellationToken);
+        var totalLinks = await _context.Links.CountAsync(l => l.UserId == userId && !l.IsDeleted, cancellationToken);
+
+        return new AuthResponseDto
+        {
+            Token = _tokenService.GenerateJwtToken(user),
+            User = MapUserDto(user, totalCollections, totalLinks)
+        };
+    }
+
+    public async Task RevokeAllSessionsAsync(int userId, CancellationToken cancellationToken = default)
+    {
+        var user = await _context.Users
+            .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+        if (user == null)
+        {
+            throw new NotFoundException("User not found.");
+        }
+
+        user.TokenVersion += 1;
+        user.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync(cancellationToken);
+        InvalidateCachedTokenVersion(userId);
+    }
+
+    private static void ValidatePasswordStrength(string? password)
+    {
+        if (string.IsNullOrWhiteSpace(password) || password.Length < 8)
+        {
+            throw new BadRequestException("Password must be at least 8 characters long.");
+        }
+
+        bool hasLetter = password.Any(char.IsLetter);
+        bool hasDigit = password.Any(char.IsDigit);
+        bool hasSpecial = password.Any(ch => !char.IsLetterOrDigit(ch));
+
+        if (!hasLetter || (!hasDigit && !hasSpecial))
+        {
+            throw new BadRequestException("Password must contain letters and at least one number or special character.");
+        }
+    }
+
+    private static UserDto MapUserDto(User user, int totalCollections, int totalLinks) => new()
+    {
+        Id = user.Id,
+        Email = user.Email,
+        Username = user.Username,
+        Name = user.Name,
+        RoleTitle = user.RoleTitle,
+        Location = user.Location,
+        Bio = user.Bio,
+        AvatarUrl = user.AvatarUrl,
+        CoverUrl = user.CoverUrl,
+        SocialLinksJson = user.SocialLinksJson,
+        TotalCollections = totalCollections,
+        TotalLinks = totalLinks
+    };
+
+    private void InvalidateCachedTokenVersion(int userId)
+    {
+        _memoryCache?.Remove($"auth:tv:{userId}");
+    }
+
     public async Task DeleteAccountAsync(int userId, DeleteAccountRequestDto request, CancellationToken cancellationToken = default)
     {
         if (request == null || string.IsNullOrWhiteSpace(request.Password))
@@ -423,5 +513,6 @@ public class AuthService : IAuthService
 
         _context.Users.Remove(user);
         await _context.SaveChangesAsync(cancellationToken);
+        InvalidateCachedTokenVersion(userId);
     }
 }

@@ -377,6 +377,11 @@ namespace LinkCollect.Infrastructure.Data.Migrations
                     b.Property<string>("SocialLinksJson")
                         .HasColumnType("longtext");
 
+                    b.Property<int>("TokenVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime(6)");
 

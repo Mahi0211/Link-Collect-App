@@ -62,6 +62,26 @@ public class AuthController : BaseApiController
         return Ok(new { available = isAvailable, username });
     }
 
+    [HttpPost("logout")]
+    [HttpPost("revoke-sessions")]
+    [Authorize]
+    public async Task<IActionResult> Logout(CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        await _authService.RevokeAllSessionsAsync(userId, cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("change-password")]
+    [Authorize]
+    [EnableRateLimiting("StrictAuthLimit")]
+    public async Task<ActionResult<AuthResponseDto>> ChangePassword([FromBody] ChangePasswordRequestDto request, CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        var result = await _authService.ChangePasswordAsync(userId, request, cancellationToken);
+        return Ok(result);
+    }
+
     [HttpDelete("account")]
     [Authorize]
     [EnableRateLimiting("StrictAuthLimit")]

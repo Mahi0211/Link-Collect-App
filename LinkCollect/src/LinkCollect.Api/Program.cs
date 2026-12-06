@@ -1,5 +1,6 @@
 using System.Text;
 using System.Threading.RateLimiting;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -23,6 +24,7 @@ if (!string.IsNullOrEmpty(port))
 // Add Application & Infrastructure Layers
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddMemoryCache();
 
 // Add Controllers
 builder.Services.AddControllers()
@@ -87,6 +89,49 @@ builder.Services.AddAuthentication(options =>
         ValidAudience = jwtAudience,
         ValidateLifetime = true,
         ClockSkew = TimeSpan.Zero
+    };
+
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = async context =>
+        {
+            var userIdClaim =
+                context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ??
+                context.Principal?.FindFirst("nameid")?.Value;
+            var tvClaim = context.Principal?.FindFirst("tv")?.Value;
+
+            if (!int.TryParse(userIdClaim, out var uid) || !int.TryParse(tvClaim, out var tokenVersion))
+            {
+                context.Fail("Invalid authentication token claims.");
+                return;
+            }
+
+            var cache = context.HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>();
+            var cacheKey = $"auth:tv:{uid}";
+
+            if (!cache.TryGetValue(cacheKey, out int currentVersion))
+            {
+                var db = context.HttpContext.RequestServices.GetRequiredService<LinkCollect.Application.Common.Interfaces.IApplicationDbContext>();
+                var dbVersion = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+                    Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AsNoTracking(db.Users)
+                        .Where(u => u.Id == uid)
+                        .Select(u => (int?)u.TokenVersion));
+
+                if (!dbVersion.HasValue)
+                {
+                    context.Fail("Account no longer exists.");
+                    return;
+                }
+
+                currentVersion = dbVersion.Value;
+                cache.Set(cacheKey, currentVersion, TimeSpan.FromMinutes(2));
+            }
+
+            if (tokenVersion != currentVersion)
+            {
+                context.Fail("Session has been revoked. Please sign in again.");
+            }
+        }
     };
 });
 

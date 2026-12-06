@@ -34,6 +34,8 @@ import {
   Award,
   TrendingUp,
   AlertTriangle,
+  KeyRound,
+  LogOut,
   X as CloseIcon,
 } from 'lucide-react';
 import { themes } from '../utils/themes';
@@ -135,6 +137,14 @@ export function EditProfilePage({
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+
+  // Security: Password rotation & session revocation state
+  const [currentPasswordInput, setCurrentPasswordInput] = useState('');
+  const [newPasswordInput, setNewPasswordInput] = useState('');
+  const [confirmNewPasswordInput, setConfirmNewPasswordInput] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const [isRevokingSessions, setIsRevokingSessions] = useState(false);
 
   // Load real friends on mount from DB
   useEffect(() => {
@@ -281,6 +291,49 @@ export function EditProfilePage({
       setDeleteError(err?.message || 'Failed to delete account. Please verify your password.');
     } finally {
       setIsDeletingAccount(false);
+    }
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setPasswordError('');
+    if (!currentPasswordInput) {
+      setPasswordError('Current password is required.');
+      return;
+    }
+    if (newPasswordInput.length < 8) {
+      setPasswordError('New password must be at least 8 characters long.');
+      return;
+    }
+    if (newPasswordInput !== confirmNewPasswordInput) {
+      setPasswordError('New password and confirmation do not match.');
+      return;
+    }
+
+    setIsUpdatingPassword(true);
+    try {
+      await api.changePassword(currentPasswordInput, newPasswordInput);
+      setCurrentPasswordInput('');
+      setNewPasswordInput('');
+      setConfirmNewPasswordInput('');
+      showFeedback('Password updated! All older device sessions were signed out.', 'success');
+    } catch (err) {
+      setPasswordError(err?.message || 'Failed to change password.');
+    } finally {
+      setIsUpdatingPassword(false);
+    }
+  };
+
+  const handleSignOutEverywhere = async () => {
+    setIsRevokingSessions(true);
+    try {
+      await api.logoutSession();
+      showFeedback('Signed out from all devices.', 'info');
+      if (onDeleteAccount) {
+        onDeleteAccount();
+      }
+    } finally {
+      setIsRevokingSessions(false);
     }
   };
 
@@ -1569,6 +1622,164 @@ export function EditProfilePage({
                 ))}
               </div>
             </div>
+          </div>
+
+          {/* CARD 2B: Account Security — Password Rotation & Active Sessions */}
+          <div
+            data-testid="security-settings-card"
+            style={{
+              backgroundColor: isDark ? colors.cardBg : '#ffffff',
+              border: `1px solid ${colors.border}`,
+              borderRadius: '16px',
+              padding: '22px 24px',
+              boxShadow: isDark ? '0 4px 20px rgba(0, 0, 0, 0.3)' : colors.shadowSm,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div
+                  style={{
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '8px',
+                    backgroundColor: colors.accentLight,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: colors.accent,
+                  }}
+                >
+                  <KeyRound size={16} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '600', color: colors.text }}>
+                    Security &amp; Active Sessions
+                  </h3>
+                  <p style={{ margin: 0, fontSize: '12px', color: colors.textSecondary }}>
+                    Updating your password or signing out everywhere immediately invalidates older tokens.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="revoke-sessions-btn"
+                disabled={isRevokingSessions}
+                onClick={handleSignOutEverywhere}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: isDark ? colors.bgTertiary : '#f8fafc',
+                  color: colors.text,
+                  fontSize: '12px',
+                  fontWeight: '600',
+                  cursor: isRevokingSessions ? 'wait' : 'pointer',
+                }}
+              >
+                <LogOut size={13} />
+                <span>{isRevokingSessions ? 'Revoking...' : 'Sign Out Everywhere'}</span>
+              </button>
+            </div>
+
+            <form onSubmit={handleChangePassword} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '10px', alignItems: 'end' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '11.5px', fontWeight: '600', color: colors.textSecondary, marginBottom: '4px' }}>
+                  Current Password
+                </label>
+                <input
+                  type="password"
+                  data-testid="current-password-input"
+                  value={currentPasswordInput}
+                  onChange={(e) => setCurrentPasswordInput(e.target.value)}
+                  placeholder="••••••••"
+                  style={{
+                    width: '100%',
+                    padding: '8px 11px',
+                    borderRadius: '8px',
+                    border: `1px solid ${colors.border}`,
+                    backgroundColor: isDark ? colors.bgTertiary : '#f8fafc',
+                    color: colors.text,
+                    fontSize: '13px',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '11.5px', fontWeight: '600', color: colors.textSecondary, marginBottom: '4px' }}>
+                  New Password
+                </label>
+                <input
+                  type="password"
+                  data-testid="new-password-input"
+                  value={newPasswordInput}
+                  onChange={(e) => setNewPasswordInput(e.target.value)}
+                  placeholder="Min 8 chars + number/symbol"
+                  style={{
+                    width: '100%',
+                    padding: '8px 11px',
+                    borderRadius: '8px',
+                    border: `1px solid ${colors.border}`,
+                    backgroundColor: isDark ? colors.bgTertiary : '#f8fafc',
+                    color: colors.text,
+                    fontSize: '13px',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '11.5px', fontWeight: '600', color: colors.textSecondary, marginBottom: '4px' }}>
+                  Confirm New Password
+                </label>
+                <input
+                  type="password"
+                  data-testid="confirm-new-password-input"
+                  value={confirmNewPasswordInput}
+                  onChange={(e) => setConfirmNewPasswordInput(e.target.value)}
+                  placeholder="Re-enter new password"
+                  style={{
+                    width: '100%',
+                    padding: '8px 11px',
+                    borderRadius: '8px',
+                    border: `1px solid ${colors.border}`,
+                    backgroundColor: isDark ? colors.bgTertiary : '#f8fafc',
+                    color: colors.text,
+                    fontSize: '13px',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+              <button
+                type="submit"
+                data-testid="change-password-submit-btn"
+                disabled={isUpdatingPassword}
+                style={{
+                  padding: '9px 14px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: colors.accent,
+                  color: '#ffffff',
+                  fontSize: '12.5px',
+                  fontWeight: '600',
+                  cursor: isUpdatingPassword ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                {isUpdatingPassword && <Loader2 size={13} className="animate-spin" />}
+                <span>{isUpdatingPassword ? 'Updating...' : 'Update Password'}</span>
+              </button>
+            </form>
+
+            {passwordError && (
+              <p role="alert" style={{ margin: '10px 0 0 0', fontSize: '12px', color: '#ef4444', fontWeight: '500' }}>
+                {passwordError}
+              </p>
+            )}
           </div>
 
           {/* CARD 3: Account Management & Deletion */}

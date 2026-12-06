@@ -157,6 +157,33 @@ class ApiClient {
     return await this.request(`/auth/check-username?username=${encodeURIComponent(username)}`);
   }
 
+  async logoutSession() {
+    const token = this.getToken();
+    if (!token) return;
+    this.setToken(null);
+    try {
+      await fetch(`${API_BASE}/auth/logout`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+    } catch {
+      /* ignore network errors during session cleanup */
+    }
+  }
+
+  async changePassword(currentPassword, newPassword) {
+    const res = await this.request('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    if (res?.token) {
+      this.setToken(res.token);
+    }
+    return res;
+  }
+
   async deleteAccount(password, confirmText = 'DELETE') {
     return await this.request('/auth/account', {
       method: 'DELETE',

@@ -39,6 +39,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             entity.Property(u => u.CoverUrl).HasColumnType("longtext");
             entity.Property(u => u.SocialLinksJson).HasColumnType("longtext");
             entity.Property(u => u.PasswordHash).IsRequired().HasMaxLength(255);
+            entity.Property(u => u.TokenVersion).HasDefaultValue(1);
         });
 
         // Collection

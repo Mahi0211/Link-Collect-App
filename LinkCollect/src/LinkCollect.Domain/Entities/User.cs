@@ -13,6 +13,7 @@ public class User
     public string? AvatarUrl { get; set; }
     public string? CoverUrl { get; set; }
     public string? SocialLinksJson { get; set; }
+    public int TokenVersion { get; set; } = 1;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 

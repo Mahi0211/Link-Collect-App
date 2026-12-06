@@ -341,6 +341,56 @@ public class AuthServiceTests
         Assert.Equal("Prof Seven", updated.Name);
         Assert.Equal("{\"github\":\"prof7\"}", updated.SocialLinksJson);
     }
+
+    [Fact]
+    public async Task ChangePasswordAndRevokeSessions_IncrementsTokenVersionAndRotatesToken()
+    {
+        using var context = CreateDbContext(nameof(ChangePasswordAndRevokeSessions_IncrementsTokenVersionAndRotatesToken));
+        var hasher = new FakePasswordHasher();
+        var authService = new AuthService(context, hasher, new FakeTokenService());
+
+        context.Users.Add(new User
+        {
+            Id = 8,
+            Email = "pwdrot@example.com",
+            Username = "pwdrot8",
+            Name = "Pwd Rot",
+            PasswordHash = hasher.HashPassword("StartPass1!"),
+            TokenVersion = 1
+        });
+        await context.SaveChangesAsync();
+
+        // Wrong current password throws
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            authService.ChangePasswordAsync(8, new ChangePasswordRequestDto
+            {
+                CurrentPassword = "WrongPass1!",
+                NewPassword = "NextStrong1!"
+            }));
+
+        // Same password throws
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            authService.ChangePasswordAsync(8, new ChangePasswordRequestDto
+            {
+                CurrentPassword = "StartPass1!",
+                NewPassword = "StartPass1!"
+            }));
+
+        // Valid change bumps TokenVersion from 1 -> 2
+        var changed = await authService.ChangePasswordAsync(8, new ChangePasswordRequestDto
+        {
+            CurrentPassword = "StartPass1!",
+            NewPassword = "NextStrong1!"
+        });
+        Assert.NotNull(changed.Token);
+        var entityAfterPwd = await context.Users.FindAsync(8);
+        Assert.Equal(2, entityAfterPwd!.TokenVersion);
+        Assert.True(hasher.VerifyPassword("NextStrong1!", entityAfterPwd.PasswordHash));
+
+        // RevokeAllSessions bumps 2 -> 3
+        await authService.RevokeAllSessionsAsync(8);
+        Assert.Equal(3, (await context.Users.FindAsync(8))!.TokenVersion);
+    }
 }
 
 public class CollectionServiceTests

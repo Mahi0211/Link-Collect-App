@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { LoginPage } from './components/LoginPage';
 import LinkCollectionsApp from './components/Linkcollectionsapp';
 import { SharedCollectionView } from './components/SharedCollectionView';
-import { clearUserSession } from './utils/api';
+import { api, clearUserSession } from './utils/api';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -110,7 +110,8 @@ export default function App() {
     setIsLoggedIn(true);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await api.logoutSession().catch(() => {});
     clearUserSession();
     setIsLoggedIn(false);
   };

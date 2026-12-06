@@ -568,6 +568,43 @@ public class SecurityAndAccountApiTests : IClassFixture<LinkCollectWebApplicatio
         Assert.Equal(HttpStatusCode.OK, emptyRes.StatusCode);
         Assert.Empty((await client.GetFromJsonAsync<List<LinkDto>>("/api/links/trash"))!);
     }
+
+    [Fact]
+    public async Task AuthTokenRevocation_LogoutAndChangePassword_InvalidateOldJwtImmediately()
+    {
+        var (client, auth1) = await CreateAuthenticatedUserAsync("authv2_user");
+        var initialToken = auth1.Token;
+
+        // Change password returns a fresh rotated token & revokes initialToken
+        var pwdRes = await client.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequestDto
+        {
+            CurrentPassword = "Password123!",
+            NewPassword = "NewStrongPassword!2027"
+        });
+        Assert.Equal(HttpStatusCode.OK, pwdRes.StatusCode);
+        var rotatedAuth = await pwdRes.Content.ReadFromJsonAsync<AuthResponseDto>();
+        Assert.NotNull(rotatedAuth);
+        Assert.NotEqual(initialToken, rotatedAuth!.Token);
+
+        // Old token must immediately fail with 401
+        using var oldClient = _factory.CreateClient();
+        oldClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", initialToken);
+        var oldMeRes = await oldClient.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, oldMeRes.StatusCode);
+
+        // New token works 200
+        using var newClient = _factory.CreateClient();
+        newClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", rotatedAuth.Token);
+        var newMeRes = await newClient.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.OK, newMeRes.StatusCode);
+
+        // Logout / revoke all sessions invalidates rotatedAuth.Token too
+        var logoutRes = await newClient.PostAsync("/api/auth/logout", null);
+        Assert.Equal(HttpStatusCode.NoContent, logoutRes.StatusCode);
+
+        var afterLogoutMeRes = await newClient.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, afterLogoutMeRes.StatusCode);
+    }
 }
 
 public class EnvironmentAndRateLimitApiTests
