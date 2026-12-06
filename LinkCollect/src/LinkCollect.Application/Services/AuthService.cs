@@ -184,7 +184,7 @@ public class AuthService : IAuthService
         }
 
         var totalCollections = await _context.Collections.CountAsync(c => c.UserId == userId, cancellationToken);
-        var totalLinks = await _context.Links.CountAsync(l => l.UserId == userId, cancellationToken);
+        var totalLinks = await _context.Links.CountAsync(l => l.UserId == userId && !l.IsDeleted, cancellationToken);
 
         return new UserDto
         {
@@ -240,15 +240,15 @@ public class AuthService : IAuthService
         user.RoleTitle = request.RoleTitle?.Trim();
         user.Location = request.Location?.Trim();
         user.Bio = request.Bio?.Trim();
-        user.AvatarUrl = request.AvatarUrl?.Trim();
-        user.CoverUrl = request.CoverUrl?.Trim();
-        user.SocialLinksJson = request.SocialLinksJson?.Trim();
+        user.AvatarUrl = SanitizeProfileMediaUrl(request.AvatarUrl, "Avatar image");
+        user.CoverUrl = SanitizeProfileMediaUrl(request.CoverUrl, "Cover image");
+        user.SocialLinksJson = SanitizeSocialLinksJson(request.SocialLinksJson);
         user.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync(cancellationToken);
 
         var totalCollections = await _context.Collections.CountAsync(c => c.UserId == userId, cancellationToken);
-        var totalLinks = await _context.Links.CountAsync(l => l.UserId == userId, cancellationToken);
+        var totalLinks = await _context.Links.CountAsync(l => l.UserId == userId && !l.IsDeleted, cancellationToken);
 
         return new UserDto
         {
@@ -265,6 +265,71 @@ public class AuthService : IAuthService
             TotalCollections = totalCollections,
             TotalLinks = totalLinks
         };
+    }
+
+    private const int MaxProfileMediaStringLength = 1_500_000;
+    private const int MaxSocialJsonLength = 16_384;
+
+    private static string? SanitizeProfileMediaUrl(string? rawValue, string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(rawValue)) return null;
+        var trimmed = rawValue.Trim();
+
+        if (trimmed.Length > MaxProfileMediaStringLength)
+        {
+            throw new BadRequestException($"{fieldName} exceeds the maximum allowed size.");
+        }
+
+        if (trimmed.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+        {
+            var isAllowedBitmapDataUri =
+                trimmed.StartsWith("data:image/png;base64,", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("data:image/jpeg;base64,", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("data:image/jpg;base64,", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("data:image/webp;base64,", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("data:image/gif;base64,", StringComparison.OrdinalIgnoreCase);
+
+            if (!isAllowedBitmapDataUri)
+            {
+                throw new BadRequestException($"{fieldName} must be a valid PNG, JPEG, WebP, or GIF image.");
+            }
+            return trimmed;
+        }
+
+        if (trimmed.Length <= 2048 &&
+            Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) &&
+            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+        {
+            return trimmed;
+        }
+
+        throw new BadRequestException($"{fieldName} must use http(s) or a valid image data URI.");
+    }
+
+    private static string? SanitizeSocialLinksJson(string? rawJson)
+    {
+        if (string.IsNullOrWhiteSpace(rawJson)) return null;
+        var trimmed = rawJson.Trim();
+        if (trimmed.Length > MaxSocialJsonLength)
+        {
+            throw new BadRequestException("Social links JSON exceeds maximum allowed size.");
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(trimmed);
+            var kind = doc.RootElement.ValueKind;
+            if (kind != System.Text.Json.JsonValueKind.Object && kind != System.Text.Json.JsonValueKind.Array)
+            {
+                throw new BadRequestException("Social links JSON must be an object or array.");
+            }
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            throw new BadRequestException("Invalid social links JSON format.");
+        }
+
+        return trimmed;
     }
 
     public async Task<bool> CheckUsernameAvailabilityAsync(string username, int? currentUserId = null, CancellationToken cancellationToken = default)

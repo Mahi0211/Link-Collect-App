@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Heart, Clock, Archive, BookOpen, Star, Flame, CheckCircle } from 'lucide-react';
 import { themes } from '../utils/themes';
 import { LinkCard } from './LinkCard';
+
+const INITIAL_COLUMN_LIMIT = 15;
 
 export const KanbanView = ({
   links = [],
@@ -15,10 +17,20 @@ export const KanbanView = ({
   onBackfillThumbnail,
   onRate,
   onInspect,
-  onCopySuccess
+  onCopySuccess,
+  onDropToColumn
 }) => {
   const colors = themes[theme] || themes.dark;
   const isDark = theme === 'dark';
+  const [dragOverColumnId, setDragOverColumnId] = useState(null);
+  const [columnLimits, setColumnLimits] = useState({});
+
+  const showMoreInColumn = (columnId) => {
+    setColumnLimits((prev) => ({
+      ...prev,
+      [columnId]: (prev[columnId] || INITIAL_COLUMN_LIMIT) + INITIAL_COLUMN_LIMIT,
+    }));
+  };
 
   const isArchivedItem = (item) => (typeof item === 'string' ? archive.includes(item) : Boolean(item.isArchived));
   const isFavoriteItem = (item) => {
@@ -86,19 +98,56 @@ export const KanbanView = ({
     >
       {columns.map((col) => {
         const Icon = col.icon;
+        const isDropTarget = dragOverColumnId === col.id;
+        const visibleLimit = columnLimits[col.id] || INITIAL_COLUMN_LIMIT;
+        const visibleItems = col.items.slice(0, visibleLimit);
+        const hiddenCount = col.items.length - visibleItems.length;
+
         return (
           <div
             key={col.id}
+            data-kanban-column={col.id}
+            onDragOver={(e) => {
+              if (!onDropToColumn) return;
+              if (e.dataTransfer.types.includes('application/x-linkcollect-link')) {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                if (dragOverColumnId !== col.id) setDragOverColumnId(col.id);
+              }
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget) && dragOverColumnId === col.id) {
+                setDragOverColumnId(null);
+              }
+            }}
+            onDrop={(e) => {
+              if (!onDropToColumn) return;
+              const raw = e.dataTransfer.getData('application/x-linkcollect-link');
+              setDragOverColumnId(null);
+              if (!raw) return;
+              e.preventDefault();
+              try {
+                const dragged = JSON.parse(raw);
+                onDropToColumn(dragged, col.id, col.title);
+              } catch {
+                /* ignore malformed drag payload */
+              }
+            }}
             style={{
-              backgroundColor: isDark ? 'rgba(24, 24, 27, 0.65)' : '#f8fafc',
+              backgroundColor: isDropTarget
+                ? colors.accentLight
+                : (isDark ? 'rgba(24, 24, 27, 0.65)' : '#f8fafc'),
               borderRadius: '14px',
-              border: `1px solid ${colors.border}`,
+              border: isDropTarget
+                ? `2px dashed ${colors.accent}`
+                : `1px solid ${colors.border}`,
               padding: '14px',
               display: 'flex',
               flexDirection: 'column',
               gap: '12px',
               maxHeight: 'calc(100vh - 160px)',
               overflowY: 'auto',
+              transition: 'border-color 0.15s ease, background-color 0.15s ease',
             }}
           >
             {/* Column Header */}
@@ -144,43 +193,65 @@ export const KanbanView = ({
                     borderRadius: '10px',
                   }}
                 >
-                  No items in this column
+                  {onDropToColumn ? 'Drop a link card here' : 'No items in this column'}
                 </div>
               ) : (
-                col.items.map((item, idx) => {
-                  const url = typeof item === 'string' ? item : item.url || item.link;
-                  const isFav = isFavoriteItem(item);
-                  const isRead = isReadLaterItem(item);
-                  return (
-                    <LinkCard
-                      key={item.id || idx}
-                      id={item.id}
-                      link={url}
-                      thumbnailUrl={item.thumbnailUrl}
-                      onBackfillThumbnail={onBackfillThumbnail}
-                      customTitle={item.title}
-                      customTags={item.customTags}
-                      notes={item.notes}
-                      theme={theme}
-                      viewMode="grid"
-                      isPublic={Boolean(item.isPublic)}
-                      isFavorite={isFav}
-                      isReadLater={isRead}
-                      rating={item.rating || 0}
-                      review={item.review || ''}
-                      watched={item.watched || false}
-                      watchCount={item.watchCount || 0}
-                      rewatchWorthy={item.rewatchWorthy || false}
-                      collectionName={item.collectionName}
-                      onToggleFavorite={onToggleFavorite}
-                      onToggleReadLater={onToggleReadLater}
-                      onToggleWatched={() => onToggleWatched && onToggleWatched(url)}
-                      onRate={onRate}
-                      onInspect={onInspect}
-                      onCopySuccess={onCopySuccess}
-                    />
-                  );
-                })
+                <>
+                  {visibleItems.map((item, idx) => {
+                    const url = typeof item === 'string' ? item : item.url || item.link;
+                    const isFav = isFavoriteItem(item);
+                    const isRead = isReadLaterItem(item);
+                    return (
+                      <div key={item.id || idx} style={{ contentVisibility: 'auto', containIntrinsicSize: '260px' }}>
+                        <LinkCard
+                          id={item.id}
+                          link={url}
+                          thumbnailUrl={item.thumbnailUrl}
+                          onBackfillThumbnail={onBackfillThumbnail}
+                          customTitle={item.title}
+                          customTags={item.customTags}
+                          notes={item.notes}
+                          theme={theme}
+                          viewMode="grid"
+                          isPublic={Boolean(item.isPublic)}
+                          isFavorite={isFav}
+                          isReadLater={isRead}
+                          rating={item.rating || 0}
+                          review={item.review || ''}
+                          watched={item.watched || false}
+                          watchCount={item.watchCount || 0}
+                          rewatchWorthy={item.rewatchWorthy || false}
+                          collectionName={item.collectionName}
+                          onToggleFavorite={onToggleFavorite}
+                          onToggleReadLater={onToggleReadLater}
+                          onToggleWatched={() => onToggleWatched && onToggleWatched(url)}
+                          onRate={onRate}
+                          onInspect={onInspect}
+                          onCopySuccess={onCopySuccess}
+                        />
+                      </div>
+                    );
+                  })}
+                  {hiddenCount > 0 && (
+                    <button
+                      type="button"
+                      data-testid={`kanban-load-more-${col.id}`}
+                      onClick={() => showMoreInColumn(col.id)}
+                      style={{
+                        padding: '8px 12px',
+                        borderRadius: '9px',
+                        border: `1px solid ${colors.border}`,
+                        backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#ffffff',
+                        color: colors.textSecondary,
+                        fontSize: '12px',
+                        fontWeight: '600',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Show more ({hiddenCount} remaining)
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>

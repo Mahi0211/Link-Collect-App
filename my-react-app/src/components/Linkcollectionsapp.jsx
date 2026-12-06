@@ -568,6 +568,42 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     }
   };
 
+  const handleKanbanDropToColumn = async (draggedLink, targetColumnId, targetColumnTitle) => {
+    if (!draggedLink?.id) return;
+    const existing = allLinks.find((l) => l.id === draggedLink.id);
+    if (!existing) return;
+
+    const patchByColumn = {
+      favorites: existing.isFavorite ? null : { isFavorite: true },
+      readLater: existing.isReadLater ? null : { isReadLater: true },
+      watched: existing.watched ? null : { watched: true, watchCount: Math.max(1, existing.watchCount || 0) },
+      rewatch: existing.rewatchWorthy ? null : { rewatchWorthy: true },
+      topRated: (existing.rating || 0) >= 4 ? null : { rating: 4, rewatchWorthy: true },
+      inbox: (existing.isFavorite || existing.isReadLater) ? { isFavorite: false, isReadLater: false } : null,
+    };
+
+    const payload = patchByColumn[targetColumnId];
+    if (!payload) return;
+
+    setDbLinks((prev) =>
+      (prev || []).map((l) => (l.id === existing.id ? { ...l, ...payload } : l))
+    );
+
+    try {
+      const updated = await api.updateLink(existing.id, payload);
+      if (updated) {
+        setDbLinks((prev) =>
+          (prev || []).map((l) => (l.id === existing.id ? updated : l))
+        );
+      }
+      showToast(`Moved "${draggedLink.title || 'bookmark'}" to ${targetColumnTitle}`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Failed to update Kanban status', 'error');
+      const freshLinks = await api.getLinks({ view: 'everything' }).catch(() => null);
+      if (Array.isArray(freshLinks)) setDbLinks(freshLinks);
+    }
+  };
+
   // Sync favorites, readLater, archive, metadata to localStorage
   useEffect(() => {
     localStorage.setItem('linkapp-favorites', JSON.stringify(favorites));
@@ -3136,6 +3172,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
               onRate={handleRate}
               onInspect={(item) => setDrawerItem(item)}
               onCopySuccess={() => showToast('Link copied to clipboard!')}
+              onDropToColumn={handleKanbanDropToColumn}
             />
           ) : viewMode === 'list' ? (
             /* Dense Compact List View */

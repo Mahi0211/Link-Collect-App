@@ -68,10 +68,13 @@ public class UpdateUserProfileDto
     [MaxLength(500)]
     public string? Bio { get; set; }
 
+    [MaxLength(1500000, ErrorMessage = "Avatar payload exceeds maximum allowed size (1.5 MB).")]
     public string? AvatarUrl { get; set; }
 
+    [MaxLength(1500000, ErrorMessage = "Cover payload exceeds maximum allowed size (1.5 MB).")]
     public string? CoverUrl { get; set; }
 
+    [MaxLength(16384, ErrorMessage = "Social links JSON exceeds maximum allowed size (16 KB).")]
     public string? SocialLinksJson { get; set; }
 }
 

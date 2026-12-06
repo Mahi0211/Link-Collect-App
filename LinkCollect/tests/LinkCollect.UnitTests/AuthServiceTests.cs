@@ -289,6 +289,58 @@ public class AuthServiceTests
 
         Assert.NotNull(await context.Users.FindAsync(6));
     }
+
+    [Fact]
+    public async Task UpdateUserProfileAsync_BlocksUnsafeMediaOrOversizedPayloadsAndMalformedJson()
+    {
+        using var context = CreateDbContext(nameof(UpdateUserProfileAsync_BlocksUnsafeMediaOrOversizedPayloadsAndMalformedJson));
+        var hasher = new FakePasswordHasher();
+        var authService = new AuthService(context, hasher, new FakeTokenService());
+
+        context.Users.Add(new User
+        {
+            Id = 7,
+            Email = "prof@example.com",
+            Username = "prof7",
+            Name = "Prof 7",
+            PasswordHash = hasher.HashPassword("CorrectPass1!")
+        });
+        await context.SaveChangesAsync();
+
+        // Reject SVG script-capable data URI
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            authService.UpdateUserProfileAsync(7, new UpdateUserProfileDto
+            {
+                Name = "Prof 7",
+                AvatarUrl = "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="
+            }));
+
+        // Reject javascript: scheme
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            authService.UpdateUserProfileAsync(7, new UpdateUserProfileDto
+            {
+                Name = "Prof 7",
+                CoverUrl = "javascript:alert(1)"
+            }));
+
+        // Reject malformed JSON for social links
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            authService.UpdateUserProfileAsync(7, new UpdateUserProfileDto
+            {
+                Name = "Prof 7",
+                SocialLinksJson = "{bad json"
+            }));
+
+        // Accept valid bitmap data URI + valid JSON
+        var updated = await authService.UpdateUserProfileAsync(7, new UpdateUserProfileDto
+        {
+            Name = "Prof Seven",
+            AvatarUrl = "data:image/png;base64,iVBORw0KGgo=",
+            SocialLinksJson = "{\"github\":\"prof7\"}"
+        });
+        Assert.Equal("Prof Seven", updated.Name);
+        Assert.Equal("{\"github\":\"prof7\"}", updated.SocialLinksJson);
+    }
 }
 
 public class CollectionServiceTests
