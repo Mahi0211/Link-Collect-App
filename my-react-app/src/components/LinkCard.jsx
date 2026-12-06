@@ -210,12 +210,24 @@ export const LinkCard = ({
     collectionName
   };
 
+  const canDrag = !isReadOnly && Boolean(id);
+  const handleDragStart = (e) => {
+    if (!canDrag) return;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData(
+      'application/x-linkcollect-link',
+      JSON.stringify({ id, url, title, collectionName })
+    );
+  };
+
   // ==========================================
   // COMPACT LIST VIEW
   // ==========================================
   if (viewMode === 'list') {
     return (
       <div
+        draggable={canDrag}
+        onDragStart={canDrag ? handleDragStart : undefined}
         onClick={() => !isReadOnly && onInspect && onInspect(itemPayload)}
         className="list-card-container"
         style={{
@@ -727,6 +739,8 @@ export const LinkCard = ({
 
   return (
     <div
+      draggable={canDrag}
+      onDragStart={canDrag ? handleDragStart : undefined}
       onClick={() => !isReadOnly && onInspect && onInspect(itemPayload)}
       style={{
         borderRadius: '14px',

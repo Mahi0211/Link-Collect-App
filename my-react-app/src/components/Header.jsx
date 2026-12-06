@@ -19,7 +19,8 @@ import {
   Sparkles,
   Upload,
   BookmarkPlus,
-  UserCog
+  UserCog,
+  Bot
 } from 'lucide-react';
 import { themes } from '../utils/themes';
 
@@ -39,6 +40,7 @@ export const Header = ({
   user,
   onLogout,
   onOpenSurpriseMe,
+  onOpenAssistant,
   onOpenImportExport,
   onOpenBookmarklet,
   onOpenEditProfile
@@ -375,6 +377,31 @@ export const Header = ({
               >
                 <Sparkles size={14} className="animate-pulse" />
                 {!isMobile && <span>Surprise Me</span>}
+              </button>
+            )}
+
+            {/* Personal Library AI Assistant */}
+            {onOpenAssistant && (
+              <button
+                type="button"
+                onClick={onOpenAssistant}
+                style={{
+                  background: isDark ? '#141418' : '#f1f5f9',
+                  border: `1px solid ${colors.border}`,
+                  color: isDark ? '#a5b4fc' : colors.accent,
+                  padding: '7px 10px',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  fontSize: '12px',
+                  fontWeight: '600'
+                }}
+                title="Open Library AI Assistant"
+              >
+                <Bot size={14} />
+                {!isMobile && <span>Assistant</span>}
               </button>
             )}
 

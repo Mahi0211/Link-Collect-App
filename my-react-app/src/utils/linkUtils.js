@@ -597,3 +597,169 @@ export const toSafeHttpUrl = (rawUrl) => {
     return null;
   }
 };
+
+const extractMeaningfulWords = (text = '') =>
+  String(text)
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3 && !NL_STOP_WORDS.has(w));
+
+// Score and return related saved bookmarks strictly within the user's own library
+export const getRelatedSavedLinks = (targetItem, allLinks = [], limit = 4) => {
+  if (!targetItem || !Array.isArray(allLinks) || allLinks.length === 0) {
+    return [];
+  }
+
+  const targetDomain = (targetItem.domain || getDomainName(targetItem.url)).toLowerCase();
+  const targetMedia = detectMediaType(targetItem.url, targetItem.title, targetItem.customTags);
+  const targetTags = new Set((targetItem.customTags || []).map((t) => String(t).trim().toLowerCase()).filter(Boolean));
+  const targetWords = new Set(extractMeaningfulWords(`${targetItem.title || ''} ${targetItem.notes || ''}`));
+
+  const scored = [];
+
+  for (const candidate of allLinks) {
+    if (!candidate || candidate.isArchived) continue;
+    if (targetItem.id && candidate.id === targetItem.id) continue;
+    if (!targetItem.id && candidate.url === targetItem.url) continue;
+
+    let score = 0;
+    const reasons = [];
+
+    const candTags = (candidate.customTags || []).map((t) => String(t).trim().toLowerCase()).filter(Boolean);
+    const sharedTags = candTags.filter((t) => targetTags.has(t));
+    if (sharedTags.length > 0) {
+      score += sharedTags.length * 4;
+      reasons.push(`#${sharedTags[0]}`);
+    }
+
+    const candDomain = (candidate.domain || getDomainName(candidate.url)).toLowerCase();
+    if (candDomain && candDomain === targetDomain) {
+      score += 3;
+      reasons.push(candDomain);
+    }
+
+    const candWords = extractMeaningfulWords(`${candidate.title || ''} ${candidate.notes || ''}`);
+    const sharedWordCount = candWords.filter((w) => targetWords.has(w)).length;
+    if (sharedWordCount > 0) {
+      score += Math.min(4, sharedWordCount * 1.5);
+      if (reasons.length === 0) reasons.push('Related topic');
+    }
+
+    if (score > 0 && detectMediaType(candidate.url, candidate.title, candidate.customTags) === targetMedia) {
+      score += 1;
+    }
+
+    if (score > 0) {
+      scored.push({ item: candidate, score, reasons });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score || (b.item.rating || 0) - (a.item.rating || 0));
+  return scored.slice(0, limit);
+};
+
+// Local privacy-first Library Assistant answering questions over authorized user bookmarks
+export const answerLibraryQuestion = (question = '', allLinks = [], collections = []) => {
+  const activeLinks = (allLinks || []).filter((l) => !l.isArchived);
+  const qLower = String(question || '').trim().toLowerCase();
+
+  if (!qLower) {
+    return {
+      summary: 'Ask me about your saved topics, top domains, unwatched items, favorites, or specific technologies.',
+      links: [],
+      pills: [],
+    };
+  }
+
+  // 1. Aggregate summary / frequent topics queries
+  if (/\b(most|frequently|top topics|top tags|summary|statistics|stats|how many|popular domains)\b/i.test(qLower)) {
+    const tagCounts = new Map();
+    const domainCounts = new Map();
+    for (const item of activeLinks) {
+      const dom = (item.domain || getDomainName(item.url)).toLowerCase();
+      domainCounts.set(dom, (domainCounts.get(dom) || 0) + 1);
+      for (const rawTag of item.customTags || []) {
+        const clean = String(rawTag).trim();
+        if (clean) tagCounts.set(clean, (tagCounts.get(clean) || 0) + 1);
+      }
+    }
+    const topTags = Array.from(tagCounts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const topDomains = Array.from(domainCounts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const favCount = activeLinks.filter((l) => l.isFavorite).length;
+    const readLaterCount = activeLinks.filter((l) => l.isReadLater && !l.watched).length;
+
+    const tagsText = topTags.length > 0
+      ? topTags.map(([t, c]) => `#${t} (${c})`).join(', ')
+      : 'none tagged yet';
+    const domainsText = topDomains.length > 0
+      ? topDomains.map(([d, c]) => `${d} (${c})`).join(', ')
+      : 'no domains yet';
+
+    const highlightLinks = [...activeLinks]
+      .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.isFavorite ? 1 : 0) - (a.isFavorite ? 1 : 0))
+      .slice(0, 4);
+
+    return {
+      summary: `You have ${activeLinks.length} active bookmarks (${favCount} favorites, ${readLaterCount} unread in Read Later). Your top topics are ${tagsText}, and top domains are ${domainsText}.`,
+      links: highlightLinks,
+      pills: [`${activeLinks.length} active links`, ...topTags.map(([t, c]) => `#${t} (${c})`)],
+    };
+  }
+
+  // 2. Collection filter hint + NL intent parsing
+  const matchedCollection = (collections || []).find((c) => {
+    const name = (c?.collectionName || c?.name || '').trim().toLowerCase();
+    return name.length >= 3 && qLower.includes(name);
+  });
+
+  const parsed = parseSmartSearchQuery(question);
+  let pool = activeLinks;
+
+  if (matchedCollection) {
+    const colName = (matchedCollection.collectionName || matchedCollection.name || '').trim().toLowerCase();
+    pool = pool.filter(
+      (l) => l.collectionId === matchedCollection.id || (l.collectionName || '').trim().toLowerCase() === colName
+    );
+  }
+
+  // Remove matched collection name words from strict keyword matching if collection was already matched
+  let refinedQuery = parsed;
+  if (matchedCollection) {
+    const colTokens = new Set((matchedCollection.collectionName || '').toLowerCase().split(/\s+/));
+    refinedQuery = {
+      ...parsed,
+      keywords: parsed.keywords.filter((kw) => !colTokens.has(kw)),
+    };
+  }
+
+  let matches = pool.filter((item) => matchesSmartSearch(item, refinedQuery));
+
+  // Relax to OR matching across keywords if strict AND finds nothing
+  if (matches.length === 0 && refinedQuery.keywords.length > 1) {
+    matches = pool.filter((item) => {
+      const noKwQuery = { ...refinedQuery, keywords: [] };
+      if (!matchesSmartSearch(item, noKwQuery)) return false;
+      const haystack = `${item.title} ${item.url} ${item.domain} ${item.notes} ${(item.customTags || []).join(' ')}`.toLowerCase();
+      return refinedQuery.keywords.some((kw) => haystack.includes(kw));
+    });
+  }
+
+  matches.sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.isFavorite ? 1 : 0) - (a.isFavorite ? 1 : 0));
+  const cited = matches.slice(0, 6);
+  const pills = getSmartQuerySummaryPills(refinedQuery);
+  if (matchedCollection) pills.unshift(`Collection: ${matchedCollection.collectionName}`);
+
+  if (cited.length === 0) {
+    return {
+      summary: `I couldn't find active bookmarks matching "${question}". Try asking about another tag, domain, or topic in your library.`,
+      links: [],
+      pills,
+    };
+  }
+
+  return {
+    summary: `Found ${matches.length} matching bookmark${matches.length === 1 ? '' : 's'} in your library${matchedCollection ? ` under "${matchedCollection.collectionName}"` : ''}. Here ${cited.length === 1 ? 'is the top match' : `are the top ${cited.length}`}:`,
+    links: cited,
+    pills,
+  };
+};

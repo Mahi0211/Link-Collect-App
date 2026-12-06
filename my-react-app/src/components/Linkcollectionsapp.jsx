@@ -50,6 +50,7 @@ import { ChatComingSoonPage } from './ChatComingSoonPage';
 import { CollectionsPage } from './CollectionsPage';
 import { TagsPage } from './TagsPage';
 import { InsightsPage } from './InsightsPage';
+import { LibraryAssistantModal } from './LibraryAssistantModal';
 import { StarRating } from './StarRating';
 import {
   getDomainName,
@@ -349,6 +350,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
   const [bookmarkletPrefill, setBookmarkletPrefill] = useState({ url: '', title: '' });
   const [isImportExportOpen, setIsImportExportOpen] = useState(false);
   const [isSurpriseMeOpen, setIsSurpriseMeOpen] = useState(false);
+  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [isBookmarkletOpen, setIsBookmarkletOpen] = useState(false);
   const [qrModalItem, setQrModalItem] = useState(null);
   const [selectedLinkIds, setSelectedLinkIds] = useState([]);
@@ -499,6 +501,31 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
       }
     } finally {
       setIsBulkExecuting(false);
+    }
+  };
+
+  const handleDropLinkToCollection = async (draggedLink, targetCollection) => {
+    if (!draggedLink?.id || !targetCollection?.id) return;
+    if ((draggedLink.collectionName || '').trim().toLowerCase() === (targetCollection.collectionName || '').trim().toLowerCase()) {
+      return;
+    }
+
+    try {
+      await api.executeBulkAction({
+        linkIds: [draggedLink.id],
+        action: 'move',
+        targetCollectionId: targetCollection.id,
+      });
+
+      const [freshLinks, freshCols] = await Promise.all([
+        api.getLinks({ view: 'everything' }).catch(() => null),
+        api.getCollections().catch(() => null),
+      ]);
+      if (Array.isArray(freshLinks)) setDbLinks(freshLinks);
+      if (Array.isArray(freshCols)) setCollections(freshCols);
+      showToast(`Moved "${draggedLink.title || 'link'}" to "${targetCollection.collectionName}"`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Failed to move link to collection', 'error');
     }
   };
 
@@ -1607,6 +1634,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
           setSelectedTag(null);
           setFilters(INITIAL_FILTERS);
         }}
+        onDropLinkToCollection={handleDropLinkToCollection}
       />
 
       {/* Main Workspace Frame */}
@@ -1640,6 +1668,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
           user={{ username: currentUser?.username || currentUser?.name || 'Lionel Mahi', name: currentUser?.name || currentUser?.username || 'Lionel Mahi', email: currentUser?.email }}
           onLogout={onLogout}
           onOpenSurpriseMe={() => setIsSurpriseMeOpen(true)}
+          onOpenAssistant={() => setIsAssistantOpen(true)}
           onOpenImportExport={() => setIsImportExportOpen(true)}
           onOpenBookmarklet={() => setIsBookmarkletOpen(true)}
           onOpenEditProfile={() => setActiveView('editProfile')}
@@ -2851,6 +2880,8 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         isOpen={Boolean(drawerItem)}
         onClose={() => setDrawerItem(null)}
         collections={collections}
+        allLinks={allLinks}
+        onSelectLink={(relatedItem) => setDrawerItem(relatedItem)}
         onUpdateItem={handleUpdateLink}
         onDeleteItem={handleDeleteLink}
         theme={theme}
@@ -3120,6 +3151,16 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         linkItem={saveModalItem}
         collections={collections}
         onSave={handleExecuteSaveToCollection}
+        theme={theme}
+      />
+
+      {/* Personal Library AI Assistant Modal */}
+      <LibraryAssistantModal
+        isOpen={isAssistantOpen}
+        onClose={() => setIsAssistantOpen(false)}
+        links={allLinks}
+        collections={collections}
+        onSelectLink={(selected) => setDrawerItem(selected)}
         theme={theme}
       />
 

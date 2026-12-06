@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   X,
   ExternalLink,
@@ -30,7 +30,8 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import { themes } from '../utils/themes';
-import { getFaviconUrl, getDomainName, getLinkPreviewData, toSafeHttpUrl } from '../utils/linkUtils';
+import { getFaviconUrl, getDomainName, getLinkPreviewData, getRelatedSavedLinks, toSafeHttpUrl } from '../utils/linkUtils';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import { StarRating } from './StarRating';
 import { api } from '../utils/api';
 
@@ -39,6 +40,8 @@ export const LinkDetailDrawer = ({
   isOpen,
   onClose,
   collections = [],
+  allLinks = [],
+  onSelectLink,
   onUpdateItem,
   onDeleteItem,
   theme = 'dark',
@@ -72,6 +75,13 @@ export const LinkDetailDrawer = ({
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
   const [isMarkdownPreview, setIsMarkdownPreview] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useDialogA11y(isOpen && Boolean(item), onClose);
+
+  const relatedLinks = useMemo(
+    () => getRelatedSavedLinks(item, allLinks, 4),
+    [item, allLinks]
+  );
 
   const checkHealth = async () => {
     if (!url) return;
@@ -269,6 +279,9 @@ export const LinkDetailDrawer = ({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Link Details"
         style={{
           width: '100%',
           maxWidth: '460px',
@@ -1032,6 +1045,57 @@ export const LinkDetailDrawer = ({
               />
             )}
           </div>
+
+          {/* Related Saved Links (On-Device Recommendations) */}
+          {relatedLinks.length > 0 && (
+            <div style={{ paddingTop: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
+                <Sparkles size={13} color={colors.accent} />
+                <span style={{ fontSize: '12px', fontWeight: '600', color: colors.textSecondary }}>
+                  Related Saved Links
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                {relatedLinks.map((rel) => {
+                  const relFavicon = getFaviconUrl(rel.item.url);
+                  return (
+                    <button
+                      key={rel.item.id || rel.item.url}
+                      type="button"
+                      onClick={() => onSelectLink?.(rel.item)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        padding: '8px 10px',
+                        borderRadius: '9px',
+                        border: `1px solid ${colors.border}`,
+                        backgroundColor: isDark ? 'rgba(255, 255, 255, 0.02)' : '#f8fafc',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                        width: '100%',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
+                        {relFavicon && <img src={relFavicon} alt="" style={{ width: '15px', height: '15px', borderRadius: '4px', flexShrink: 0 }} />}
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontSize: '12.5px', fontWeight: '600', color: colors.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {rel.item.title || rel.item.url}
+                          </div>
+                          <div style={{ fontSize: '11px', color: colors.textTertiary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {rel.item.domain || getDomainName(rel.item.url)}
+                            {rel.reasons?.length > 0 ? ` • ${rel.reasons.join(' · ')}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <ExternalLink size={12} style={{ color: colors.textTertiary, flexShrink: 0 }} />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Drawer Footer Actions */}

@@ -53,7 +53,8 @@ export const Sidebar = ({
   onOpenEditProfile,
   onOpenChat,
   onOpenAllCollections,
-  onOpenAllTags
+  onOpenAllTags,
+  onDropLinkToCollection
 }) => {
   const colors = themes[theme] || themes.dark;
   const isDark = theme === 'dark';
@@ -66,6 +67,7 @@ export const Sidebar = ({
   const isProfileActive = activeView === 'editProfile';
   const isChatActive = activeView === 'chat';
   const [hoveredViewId, setHoveredViewId] = useState(null);
+  const [dragOverColIndex, setDragOverColIndex] = useState(null);
   const [activeBrowseTab, setActiveBrowseTab] = useState('collections'); // 'collections' | 'tags'
   const [hoveredBrowseTab, setHoveredBrowseTab] = useState(null);
   const [isHeaderSticky, setIsHeaderSticky] = useState(false);
@@ -664,15 +666,44 @@ export const Sidebar = ({
                     return (
                       <button
                         key={idx}
+                        data-collection-drop-id={collection.id || idx}
                         onClick={() => handleItemSelect(() => onSelectCollection(idx))}
+                        onDragOver={(e) => {
+                          if (!onDropLinkToCollection || !collection.id) return;
+                          if (e.dataTransfer.types.includes('application/x-linkcollect-link')) {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            if (dragOverColIndex !== idx) setDragOverColIndex(idx);
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverColIndex === idx) setDragOverColIndex(null);
+                        }}
+                        onDrop={(e) => {
+                          if (!onDropLinkToCollection || !collection.id) return;
+                          const raw = e.dataTransfer.getData('application/x-linkcollect-link');
+                          setDragOverColIndex(null);
+                          if (!raw) return;
+                          e.preventDefault();
+                          try {
+                            const parsed = JSON.parse(raw);
+                            onDropLinkToCollection(parsed, collection);
+                          } catch {
+                            // Ignore malformed drag payload
+                          }
+                        }}
                         style={{
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
                           padding: '8px 10px',
                           borderRadius: '8px',
-                          border: 'none',
-                          backgroundColor: isSelected
+                          border: dragOverColIndex === idx
+                            ? `1.5px dashed ${colors.accent}`
+                            : '1.5px solid transparent',
+                          backgroundColor: dragOverColIndex === idx
+                            ? colors.accentLight
+                            : isSelected
                             ? (isDark ? 'rgba(99, 102, 241, 0.14)' : 'rgba(79, 70, 229, 0.08)')
                             : 'transparent',
                           color: isSelected ? colors.accent : colors.textSecondary,
