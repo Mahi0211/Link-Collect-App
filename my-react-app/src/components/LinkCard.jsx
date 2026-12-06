@@ -108,6 +108,36 @@ export const LinkCard = ({
   const faviconUrl = getFaviconUrl(url);
   const readingTime = getEstimatedReadingTime(url);
   const preview = getLinkPreviewData(url, resolvedThumbnail);
+  const statusBadge = linkStatus ? (
+    <span
+      style={{
+        padding: '2px 7px',
+        borderRadius: '5px',
+        backgroundColor: linkStatus.isAlive
+          ? 'rgba(16, 185, 129, 0.14)'
+          : 'rgba(239, 68, 68, 0.14)',
+        color: linkStatus.isAlive ? '#10b981' : '#ef4444',
+        fontSize: '10.5px',
+        fontWeight: '600',
+        border: `1px solid ${linkStatus.isAlive ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)'}`,
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '3px',
+      }}
+      title={
+        linkStatus.isAlive
+          ? `Reachable (${linkStatus.statusCode || 200}) • ${linkStatus.responseTimeMs ?? 0}ms`
+          : `Broken or unreachable (${linkStatus.statusText || linkStatus.statusCode || 'Error'})`
+      }
+    >
+      {linkStatus.isAlive ? <Activity size={10} /> : <AlertTriangle size={10} />}
+      <span>
+        {linkStatus.isAlive
+          ? `Online${linkStatus.statusCode ? ` · ${linkStatus.statusCode}` : ''}`
+          : `Broken · ${linkStatus.statusText || linkStatus.statusCode || 'Error'}`}
+      </span>
+    </span>
+  ) : null;
 
   const [imgSrc, setImgSrc] = useState(preview.thumbnailUrl);
   const imgRef = useRef(null);
@@ -454,6 +484,7 @@ export const LinkCard = ({
                 <span>Public</span>
               </span>
             ) : null}
+            {statusBadge}
           </div>
 
           {/* Action Buttons */}
@@ -1151,6 +1182,7 @@ export const LinkCard = ({
                   • has notes
                 </span>
               )}
+              {statusBadge}
             </div>
 
             <div>

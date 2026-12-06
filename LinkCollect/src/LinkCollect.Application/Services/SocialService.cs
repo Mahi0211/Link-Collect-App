@@ -110,25 +110,15 @@ public class SocialService : ISocialService
 
         var links = await _context.Links
             .AsNoTracking()
+            .Include(l => l.User)
+            .Include(l => l.Collection)
             .Include(l => l.LinkTags)
                 .ThenInclude(lt => lt.Tag)
             .Where(l => l.CollectionId == collectionId && l.IsPublic && !l.IsArchived)
             .OrderByDescending(l => l.CreatedAt)
             .ToListAsync(cancellationToken);
 
-        return links.Select(l => new SharedLinkDto
-        {
-            Id = l.Id,
-            Url = l.Url,
-            Title = l.Title,
-            Domain = l.Domain,
-            Notes = l.Notes,
-            ThumbnailUrl = l.ThumbnailUrl,
-            CustomTags = l.LinkTags.Where(lt => lt.Tag != null).Select(lt => lt.Tag!.Name).ToList(),
-            Rating = l.Rating,
-            Watched = l.Watched,
-            CreatedAt = l.CreatedAt
-        }).ToList();
+        return links.Select(MapToSharedLinkDto).ToList();
     }
 
     public async Task<CollectionRatingDto> RateCollectionAsync(int currentUserId, int collectionId, RateCollectionDto request, CancellationToken cancellationToken = default)
@@ -159,37 +149,22 @@ public class SocialService : ISocialService
             existingRating.Score = request.Score;
             existingRating.Review = request.Review?.Trim();
             existingRating.UpdatedAt = DateTime.UtcNow;
-            await _context.SaveChangesAsync(cancellationToken);
-
-            var username = await _context.Users
-                .AsNoTracking()
-                .Where(u => u.Id == currentUserId)
-                .Select(u => u.Username)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            return new CollectionRatingDto
+        }
+        else
+        {
+            existingRating = new CollectionRating
             {
-                Id = existingRating.Id,
                 CollectionId = collectionId,
                 UserId = currentUserId,
-                Username = username ?? "",
-                Score = existingRating.Score,
-                Review = existingRating.Review,
-                CreatedAt = existingRating.CreatedAt
+                Score = request.Score,
+                Review = request.Review?.Trim(),
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
             };
+
+            _context.CollectionRatings.Add(existingRating);
         }
 
-        var newRating = new CollectionRating
-        {
-            CollectionId = collectionId,
-            UserId = currentUserId,
-            Score = request.Score,
-            Review = request.Review?.Trim(),
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
-
-        _context.CollectionRatings.Add(newRating);
         await _context.SaveChangesAsync(cancellationToken);
 
         var currentUsername = await _context.Users
@@ -198,15 +173,23 @@ public class SocialService : ISocialService
             .Select(u => u.Username)
             .FirstOrDefaultAsync(cancellationToken);
 
+        var ratingScores = await _context.CollectionRatings
+            .AsNoTracking()
+            .Where(r => r.CollectionId == collectionId)
+            .Select(r => r.Score)
+            .ToListAsync(cancellationToken);
+
         return new CollectionRatingDto
         {
-            Id = newRating.Id,
+            Id = existingRating.Id,
             CollectionId = collectionId,
             UserId = currentUserId,
             Username = currentUsername ?? "",
-            Score = newRating.Score,
-            Review = newRating.Review,
-            CreatedAt = newRating.CreatedAt
+            Score = existingRating.Score,
+            Review = existingRating.Review,
+            CreatedAt = existingRating.CreatedAt,
+            TotalRatings = ratingScores.Count,
+            AverageRating = ratingScores.Count > 0 ? Math.Round(ratingScores.Average(), 1) : 0
         };
     }
 
@@ -245,6 +228,8 @@ public class SocialService : ISocialService
 
     public async Task<List<SharedLinkDto>> GetFriendsFeedAsync(int currentUserId, int limit = 30, CancellationToken cancellationToken = default)
     {
+        var safeLimit = Math.Clamp(limit, 1, 100);
+
         // 1. Get friend IDs
         var friendships = await _context.Friendships
             .AsNoTracking()
@@ -265,14 +250,22 @@ public class SocialService : ISocialService
         // 2. Query public links from these friends
         var links = await _context.Links
             .AsNoTracking()
+            .Include(l => l.User)
+            .Include(l => l.Collection)
             .Include(l => l.LinkTags)
                 .ThenInclude(lt => lt.Tag)
             .Where(l => friendIds.Contains(l.UserId) && l.IsPublic && !l.IsArchived)
             .OrderByDescending(l => l.CreatedAt)
-            .Take(limit)
+            .ThenByDescending(l => l.Id)
+            .Take(safeLimit)
             .ToListAsync(cancellationToken);
 
-        return links.Select(l => new SharedLinkDto
+        return links.Select(MapToSharedLinkDto).ToList();
+    }
+
+    private static SharedLinkDto MapToSharedLinkDto(LinkItem l)
+    {
+        return new SharedLinkDto
         {
             Id = l.Id,
             Url = l.Url,
@@ -283,8 +276,13 @@ public class SocialService : ISocialService
             CustomTags = l.LinkTags.Where(lt => lt.Tag != null).Select(lt => lt.Tag!.Name).ToList(),
             Rating = l.Rating,
             Watched = l.Watched,
-            CreatedAt = l.CreatedAt
-        }).ToList();
+            CreatedAt = l.CreatedAt,
+            OwnerId = l.UserId,
+            OwnerUsername = l.User?.Username ?? string.Empty,
+            OwnerName = l.User?.Name ?? string.Empty,
+            CollectionId = l.CollectionId,
+            CollectionName = l.Collection?.Name ?? string.Empty
+        };
     }
 }
 

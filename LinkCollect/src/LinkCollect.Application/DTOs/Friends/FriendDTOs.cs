@@ -71,6 +71,11 @@ public class SharedLinkDto
     public int Rating { get; set; }
     public bool Watched { get; set; }
     public DateTime CreatedAt { get; set; }
+    public int OwnerId { get; set; }
+    public string OwnerUsername { get; set; } = string.Empty;
+    public string OwnerName { get; set; } = string.Empty;
+    public int? CollectionId { get; set; }
+    public string CollectionName { get; set; } = string.Empty;
 }
 
 public class RateCollectionDto
@@ -90,5 +95,7 @@ public class CollectionRatingDto
     public int Score { get; set; }
     public string? Review { get; set; }
     public DateTime CreatedAt { get; set; }
+    public double AverageRating { get; set; }
+    public int TotalRatings { get; set; }
 }
 

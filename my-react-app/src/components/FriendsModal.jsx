@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Users,
   UserPlus,
@@ -11,21 +11,29 @@ import {
   Sparkles,
   Loader2,
   Folder,
-  Globe
+  Globe,
+  Activity,
+  BookmarkPlus,
+  RefreshCw,
+  Star
 } from 'lucide-react';
 import { themes } from '../utils/themes';
 import { api } from '../utils/api';
+import { getFaviconUrl, toSafeHttpUrl } from '../utils/linkUtils';
 
 export const FriendsModal = ({
   isOpen,
   onClose,
   theme = 'dark',
   onSelectFriend,
+  onSaveFeedLink,
   onToast
 }) => {
-  const [activeTab, setActiveTab] = useState('friends'); // 'friends' | 'requests' | 'find'
+  const [activeTab, setActiveTab] = useState('friends'); // 'friends' | 'feed' | 'requests' | 'find'
   const [friends, setFriends] = useState([]);
   const [requests, setRequests] = useState([]);
+  const [feedItems, setFeedItems] = useState([]);
+  const [isRefreshingFeed, setIsRefreshingFeed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -35,19 +43,33 @@ export const FriendsModal = ({
   const colors = themes[theme] || themes.dark;
   const isDark = theme === 'dark';
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [friendsList, requestsList] = await Promise.all([
+      const [friendsList, requestsList, feedList] = await Promise.all([
         api.getFriends().catch(() => []),
-        api.getPendingFriendRequests().catch(() => [])
+        api.getPendingFriendRequests().catch(() => []),
+        api.getFriendsFeed(30).catch(() => [])
       ]);
       setFriends(friendsList || []);
       setRequests(requestsList || []);
+      setFeedItems(Array.isArray(feedList) ? feedList : []);
     } catch (err) {
       console.warn('Friends load error:', err);
     } finally {
       setIsLoading(false);
+    }
+  }, []);
+
+  const handleRefreshFeed = async () => {
+    setIsRefreshingFeed(true);
+    try {
+      const feedList = await api.getFriendsFeed(30);
+      setFeedItems(Array.isArray(feedList) ? feedList : []);
+    } catch (err) {
+      onToast?.(err.message || 'Failed to refresh friends activity feed', 'error');
+    } finally {
+      setIsRefreshingFeed(false);
     }
   };
 
@@ -55,7 +77,7 @@ export const FriendsModal = ({
     if (isOpen) {
       loadData();
     }
-  }, [isOpen]);
+  }, [isOpen, loadData]);
 
   // Live search debouncing
   useEffect(() => {
@@ -243,17 +265,18 @@ export const FriendsModal = ({
           <button
             onClick={() => setActiveTab('friends')}
             style={{
-              padding: '12px 14px',
+              padding: '12px 10px',
               border: 'none',
               background: 'none',
               cursor: 'pointer',
-              fontSize: '13px',
+              fontSize: '12.5px',
               fontWeight: '600',
+              whiteSpace: 'nowrap',
               color: activeTab === 'friends' ? '#6366f1' : colors.textSecondary,
               borderBottom: activeTab === 'friends' ? '2px solid #6366f1' : '2px solid transparent',
               display: 'flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '5px',
               transition: 'all 0.15s ease',
             }}
           >
@@ -273,19 +296,56 @@ export const FriendsModal = ({
           </button>
 
           <button
-            onClick={() => setActiveTab('requests')}
+            type="button"
+            onClick={() => setActiveTab('feed')}
             style={{
-              padding: '12px 14px',
+              padding: '12px 10px',
               border: 'none',
               background: 'none',
               cursor: 'pointer',
-              fontSize: '13px',
+              fontSize: '12.5px',
               fontWeight: '600',
+              whiteSpace: 'nowrap',
+              color: activeTab === 'feed' ? '#6366f1' : colors.textSecondary,
+              borderBottom: activeTab === 'feed' ? '2px solid #6366f1' : '2px solid transparent',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '5px',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            <Activity size={15} />
+            <span>Activity Feed</span>
+            {feedItems.length > 0 && (
+              <span
+                style={{
+                  fontSize: '11px',
+                  padding: '1px 6px',
+                  borderRadius: '999px',
+                  backgroundColor: isDark ? 'rgba(99, 102, 241, 0.2)' : 'rgba(99, 102, 241, 0.12)',
+                  color: '#818cf8',
+                }}
+              >
+                {feedItems.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setActiveTab('requests')}
+            style={{
+              padding: '12px 10px',
+              border: 'none',
+              background: 'none',
+              cursor: 'pointer',
+              fontSize: '12.5px',
+              fontWeight: '600',
+              whiteSpace: 'nowrap',
               color: activeTab === 'requests' ? '#6366f1' : colors.textSecondary,
               borderBottom: activeTab === 'requests' ? '2px solid #6366f1' : '2px solid transparent',
               display: 'flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '5px',
               transition: 'all 0.15s ease',
             }}
           >
@@ -310,17 +370,18 @@ export const FriendsModal = ({
           <button
             onClick={() => setActiveTab('find')}
             style={{
-              padding: '12px 14px',
+              padding: '12px 10px',
               border: 'none',
               background: 'none',
               cursor: 'pointer',
-              fontSize: '13px',
+              fontSize: '12.5px',
               fontWeight: '600',
+              whiteSpace: 'nowrap',
               color: activeTab === 'find' ? '#6366f1' : colors.textSecondary,
               borderBottom: activeTab === 'find' ? '2px solid #6366f1' : '2px solid transparent',
               display: 'flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '5px',
               transition: 'all 0.15s ease',
             }}
           >
@@ -477,7 +538,199 @@ export const FriendsModal = ({
             </div>
           )}
 
-          {/* TAB 2: PENDING REQUESTS */}
+          {/* TAB 2: FRIENDS ACTIVITY FEED */}
+          {activeTab === 'feed' && (
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                <span style={{ fontSize: '12px', color: colors.textSecondary }}>
+                  Recent public links shared by your friends
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRefreshFeed}
+                  disabled={isRefreshingFeed}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '5px 10px',
+                    borderRadius: '8px',
+                    border: `1px solid ${colors.border}`,
+                    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.03)' : '#ffffff',
+                    color: colors.textSecondary,
+                    fontSize: '11.5px',
+                    fontWeight: '600',
+                    cursor: isRefreshingFeed ? 'wait' : 'pointer',
+                  }}
+                >
+                  <RefreshCw size={12} className={isRefreshingFeed ? 'animate-spin' : ''} />
+                  <span>{isRefreshingFeed ? 'Refreshing...' : 'Refresh'}</span>
+                </button>
+              </div>
+
+              {isLoading ? (
+                <div style={{ display: 'flex', justifyContent: 'center', padding: '40px 0' }}>
+                  <Loader2 size={24} className="animate-spin" color="#6366f1" />
+                </div>
+              ) : feedItems.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '40px 10px' }}>
+                  <div
+                    style={{
+                      width: '52px',
+                      height: '52px',
+                      borderRadius: '16px',
+                      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.04)' : '#f1f5f9',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      margin: '0 auto 14px',
+                      color: colors.textTertiary,
+                    }}
+                  >
+                    <Activity size={26} />
+                  </div>
+                  <h4 style={{ margin: '0 0 6px', color: colors.text, fontSize: '15px' }}>
+                    No recent friend activity yet
+                  </h4>
+                  <p style={{ margin: 0, fontSize: '12.5px', color: colors.textSecondary, maxWidth: '340px', marginInline: 'auto' }}>
+                    When connected friends mark links as public, their newly shared bookmarks will appear here.
+                  </p>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {feedItems.map((item) => {
+                    const safeHref = toSafeHttpUrl(item.url);
+                    const faviconUrl = safeHref ? getFaviconUrl(safeHref) : null;
+                    return (
+                      <div
+                        key={item.id}
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: '12px',
+                          border: `1px solid ${colors.border}`,
+                          backgroundColor: isDark ? 'rgba(255, 255, 255, 0.02)' : '#ffffff',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '8px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                            {faviconUrl && (
+                              <img src={faviconUrl} alt="" style={{ width: '16px', height: '16px', borderRadius: '4px', flexShrink: 0 }} />
+                            )}
+                            <span style={{ fontSize: '11.5px', fontWeight: '600', color: '#818cf8' }}>
+                              @{item.ownerUsername || 'friend'}
+                            </span>
+                            {item.collectionName && (
+                              <span
+                                style={{
+                                  fontSize: '11px',
+                                  padding: '1px 7px',
+                                  borderRadius: '5px',
+                                  backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : '#f1f5f9',
+                                  color: colors.textSecondary,
+                                }}
+                              >
+                                {item.collectionName}
+                              </span>
+                            )}
+                            {item.rating > 0 && (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', fontSize: '11px', color: '#fbbf24', fontWeight: '600' }}>
+                                <Star size={11} style={{ fill: '#fbbf24' }} />
+                                {item.rating}
+                              </span>
+                            )}
+                          </div>
+                          <span style={{ fontSize: '11px', color: colors.textTertiary }}>
+                            {item.domain}
+                          </span>
+                        </div>
+
+                        <div style={{ fontSize: '13.5px', fontWeight: '600', color: colors.text, lineHeight: '1.35' }}>
+                          {item.title || item.url}
+                        </div>
+
+                        {item.notes && (
+                          <p style={{ margin: 0, fontSize: '12px', color: colors.textSecondary, lineHeight: '1.4' }}>
+                            {item.notes}
+                          </p>
+                        )}
+
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', paddingTop: '2px' }}>
+                          <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                            {(item.customTags || []).slice(0, 3).map((t) => (
+                              <span
+                                key={t}
+                                style={{
+                                  fontSize: '10.5px',
+                                  padding: '2px 6px',
+                                  borderRadius: '5px',
+                                  backgroundColor: isDark ? 'rgba(99, 102, 241, 0.14)' : 'rgba(79, 70, 229, 0.08)',
+                                  color: isDark ? '#c7d2fe' : '#4f46e5',
+                                }}
+                              >
+                                #{t}
+                              </span>
+                            ))}
+                          </div>
+
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            {onSaveFeedLink && (
+                              <button
+                                type="button"
+                                onClick={() => onSaveFeedLink(item)}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '4px 9px',
+                                  borderRadius: '7px',
+                                  border: `1px solid ${colors.borderActive || '#6366f1'}40`,
+                                  backgroundColor: isDark ? 'rgba(99, 102, 241, 0.14)' : 'rgba(79, 70, 229, 0.08)',
+                                  color: isDark ? '#a5b4fc' : '#4f46e5',
+                                  fontSize: '11.5px',
+                                  fontWeight: '600',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <BookmarkPlus size={12} />
+                                <span>Save</span>
+                              </button>
+                            )}
+                            {safeHref && (
+                              <a
+                                href={safeHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '4px 9px',
+                                  borderRadius: '7px',
+                                  border: `1px solid ${colors.border}`,
+                                  color: colors.textSecondary,
+                                  fontSize: '11.5px',
+                                  fontWeight: '600',
+                                  textDecoration: 'none',
+                                }}
+                              >
+                                <ExternalLink size={12} />
+                                <span>Visit</span>
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: PENDING REQUESTS */}
           {activeTab === 'requests' && (
             <div>
               {isLoading ? (

@@ -21,7 +21,11 @@ import {
   Users,
   User,
   Star,
-  Share2
+  Share2,
+  Activity,
+  AlertTriangle,
+  ArrowLeft,
+  Loader2
 } from 'lucide-react';
 import { themes } from '../utils/themes';
 import { Sidebar } from './Sidebar';
@@ -45,6 +49,7 @@ import { EditProfilePage } from './EditProfilePage';
 import { ChatComingSoonPage } from './ChatComingSoonPage';
 import { CollectionsPage } from './CollectionsPage';
 import { TagsPage } from './TagsPage';
+import { StarRating } from './StarRating';
 import { getDomainName, getPageTitle, detectMediaType } from '../utils/linkUtils';
 import { api } from '../utils/api';
 
@@ -254,6 +259,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
   // Reset filters when navigating between views or collections
   useEffect(() => {
     setFilters(INITIAL_FILTERS);
+    setHealthFilter('all');
   }, [activeView, activeCollectionId]);
 
   const handlePageChange = (newPage) => {
@@ -319,8 +325,17 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
   const [friendPublicCollections, setFriendPublicCollections] = useState([]);
   const [activeFriendCol, setActiveFriendCol] = useState(null);
   const [friendLinks, setFriendLinks] = useState([]);
+  const [friendCollectionRatings, setFriendCollectionRatings] = useState([]);
+  const [collectionReviewDraft, setCollectionReviewDraft] = useState('');
+  const [isSubmittingCollectionRating, setIsSubmittingCollectionRating] = useState(false);
   const [isLoadingFriendData, setIsLoadingFriendData] = useState(false);
   const [saveModalItem, setSaveModalItem] = useState(null);
+
+  // Broken-Link Health Checker States
+  const [linkStatusMap, setLinkStatusMap] = useState({});
+  const [isCheckingLinks, setIsCheckingLinks] = useState(false);
+  const [linkCheckProgress, setLinkCheckProgress] = useState({ checked: 0, total: 0 });
+  const [healthFilter, setHealthFilter] = useState('all'); // 'all' | 'broken' | 'alive'
 
   // Extended Feature Modals & States
   const [bookmarkletPrefill, setBookmarkletPrefill] = useState({ url: '', title: '' });
@@ -1080,13 +1095,16 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     setActiveFriendCol(col);
     setActiveView('friendCollection');
     setIsLoadingFriendData(true);
+    setCollectionReviewDraft('');
     try {
-      const [details, links] = await Promise.all([
+      const [details, links, ratings] = await Promise.all([
         api.getPublicCollectionDetails(col.id).catch(() => col),
-        api.getPublicCollectionLinks(col.id).catch(() => [])
+        api.getPublicCollectionLinks(col.id).catch(() => []),
+        api.getCollectionRatings(col.id).catch(() => [])
       ]);
       setActiveFriendCol(details || col);
       setFriendLinks(links || []);
+      setFriendCollectionRatings(Array.isArray(ratings) ? ratings : []);
     } catch (err) {
       showToast(err.message || 'Failed to load friend collection links', 'error');
     } finally {
@@ -1094,29 +1112,90 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     }
   };
 
-  const handleRateFriendCollection = async (collectionId, score) => {
+  const handleRateFriendCollection = async (collectionId, score, review = '') => {
+    if (!score || score < 1 || score > 5) {
+      showToast('Select 1 to 5 stars to rate this collection.', 'info');
+      return;
+    }
+    setIsSubmittingCollectionRating(true);
     try {
-      const res = await api.rateCollection(collectionId, score);
+      const res = await api.rateCollection(collectionId, score, review);
+      const nextAvg = res?.averageRating ?? activeFriendCol?.averageRating ?? 0;
+      const nextTotal = res?.totalRatings ?? activeFriendCol?.totalRatings ?? 0;
       setActiveFriendCol((prev) => {
         if (!prev) return prev;
         return {
           ...prev,
-          averageRating: res.averageRating,
-          ratingsCount: res.ratingsCount,
+          averageRating: nextAvg,
+          totalRatings: nextTotal,
+          ratingsCount: nextTotal,
+          currentUserRating: res.score,
           userRating: res.score
         };
       });
       setFriendPublicCollections((prev) =>
         prev.map((c) => (c.id === collectionId ? {
           ...c,
-          averageRating: res.averageRating,
-          ratingsCount: res.ratingsCount,
+          averageRating: nextAvg,
+          totalRatings: nextTotal,
+          ratingsCount: nextTotal,
+          currentUserRating: res.score,
           userRating: res.score
         } : c))
       );
+      const refreshedRatings = await api.getCollectionRatings(collectionId).catch(() => null);
+      if (Array.isArray(refreshedRatings)) {
+        setFriendCollectionRatings(refreshedRatings);
+      }
+      if (review) setCollectionReviewDraft('');
       showToast(`Collection rated ${score}★!`, 'success');
     } catch (err) {
       showToast(err.message || 'Failed to rate collection', 'error');
+    } finally {
+      setIsSubmittingCollectionRating(false);
+    }
+  };
+
+  // Batch Workspace Broken-Link Health Checker
+  const handleCheckWorkspaceLinks = async () => {
+    if (isCheckingLinks) return;
+    const targets = displayedLinks.filter((item) => item?.id && item?.url && !item.isReadOnly).slice(0, 30);
+    if (targets.length === 0) {
+      showToast('No checkable links in this view.', 'info');
+      return;
+    }
+
+    setIsCheckingLinks(true);
+    setLinkCheckProgress({ checked: 0, total: targets.length });
+    let aliveCount = 0;
+    let brokenCount = 0;
+    let cursor = 0;
+
+    const runWorker = async () => {
+      while (cursor < targets.length) {
+        const current = targets[cursor++];
+        let statusRes;
+        try {
+          statusRes = await api.checkLinkStatus(current.url, current.id);
+        } catch {
+          statusRes = { linkId: current.id, url: current.url, statusCode: 0, isAlive: false, responseTimeMs: 0, statusText: 'Check Failed' };
+        }
+        if (statusRes?.isAlive) aliveCount += 1;
+        else brokenCount += 1;
+
+        setLinkStatusMap((prev) => ({ ...prev, [current.id]: statusRes }));
+        setLinkCheckProgress((prev) => ({ checked: Math.min(prev.checked + 1, targets.length), total: targets.length }));
+      }
+    };
+
+    try {
+      await Promise.all(Array.from({ length: Math.min(3, targets.length) }, () => runWorker()));
+      showToast(
+        `Checked ${targets.length} link${targets.length === 1 ? '' : 's'}: ${aliveCount} online, ${brokenCount} broken.`,
+        brokenCount > 0 ? 'info' : 'success'
+      );
+    } finally {
+      setIsCheckingLinks(false);
     }
   };
 
@@ -1303,6 +1382,13 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
       });
     }
 
+    // Step 3.5: Health Check Filter
+    if (healthFilter === 'broken') {
+      list = list.filter((item) => item.id && linkStatusMap[item.id] && !linkStatusMap[item.id].isAlive);
+    } else if (healthFilter === 'alive') {
+      list = list.filter((item) => item.id && linkStatusMap[item.id]?.isAlive);
+    }
+
     // Step 4: Sort
     const sorted = [...list];
     if (sortOption === 'topRated') {
@@ -1333,7 +1419,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     }
 
     return sorted;
-  }, [allLinks, activeView, activeCollectionId, collections, selectedTag, searchQuery, sortOption, filters, friendLinks, activeFriendCol]);
+  }, [allLinks, activeView, activeCollectionId, collections, selectedTag, searchQuery, sortOption, filters, friendLinks, activeFriendCol, healthFilter, linkStatusMap]);
 
   // Paginated links for Grid and List views
   const paginatedLinks = useMemo(() => {
@@ -1631,6 +1717,53 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
             }}
           >
           {/* View Title Bar */}
+          {(activeView === 'friendProfile' || activeView === 'friendCollection') && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setActiveView('all')}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '5px 10px',
+                  borderRadius: '8px',
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: isDark ? 'rgba(255, 255, 255, 0.03)' : '#ffffff',
+                  color: colors.textSecondary,
+                  fontSize: '12px',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                }}
+              >
+                <ArrowLeft size={13} />
+                <span>All Bookmarks</span>
+              </button>
+              {activeView === 'friendCollection' && selectedFriend && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectFriend(selectedFriend)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '5px 10px',
+                    borderRadius: '8px',
+                    border: `1px solid ${colors.border}`,
+                    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.03)' : '#ffffff',
+                    color: colors.accent,
+                    fontSize: '12px',
+                    fontWeight: '600',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <ArrowLeft size={13} />
+                  <span>Back to {selectedFriend.name || selectedFriend.username}'s Collections</span>
+                </button>
+              )}
+            </div>
+          )}
+
           <div
             style={{
               display: 'flex',
@@ -1740,29 +1873,62 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
               </p>
             </div>
 
-            {/* Action Buttons: Add to Collection & Filters */}
+            {/* Action Buttons: Add to Collection, Health Check & Filters */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               {activeView !== 'friendProfile' && activeView !== 'friendCollection' && (
-                <button
-                  onClick={() => setIsAddModalOpen(true)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '8px 14px',
-                    borderRadius: '8px',
-                    backgroundColor: colors.accentLight,
-                    color: colors.accent,
-                    border: `1px solid ${colors.borderActive}30`,
-                    fontSize: '12.5px',
-                    fontWeight: '600',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  <Plus size={15} />
-                  <span>Add to {activeView === 'collection' ? (collections[activeCollectionId]?.collectionName || collections[activeCollectionId]?.name || 'Collection') : 'Collection'}</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setIsAddModalOpen(true)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '8px 14px',
+                      borderRadius: '8px',
+                      backgroundColor: colors.accentLight,
+                      color: colors.accent,
+                      border: `1px solid ${colors.borderActive}30`,
+                      fontSize: '12.5px',
+                      fontWeight: '600',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    <Plus size={15} />
+                    <span>Add to {activeView === 'collection' ? (collections[activeCollectionId]?.collectionName || collections[activeCollectionId]?.name || 'Collection') : 'Collection'}</span>
+                  </button>
+
+                  {displayedLinks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleCheckWorkspaceLinks}
+                      disabled={isCheckingLinks}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '8px 12px',
+                        borderRadius: '8px',
+                        backgroundColor: isDark ? 'rgba(255, 255, 255, 0.04)' : '#ffffff',
+                        color: colors.textSecondary,
+                        border: `1px solid ${colors.border}`,
+                        fontSize: '12.5px',
+                        fontWeight: '600',
+                        cursor: isCheckingLinks ? 'wait' : 'pointer',
+                        transition: 'all 0.15s ease',
+                      }}
+                      title="Run live HTTP health checks across links in this view"
+                    >
+                      {isCheckingLinks ? <Loader2 size={14} className="animate-spin" /> : <Activity size={14} />}
+                      <span>
+                        {isCheckingLinks
+                          ? `Checking ${linkCheckProgress.checked}/${linkCheckProgress.total}...`
+                          : 'Check Links'}
+                      </span>
+                    </button>
+                  )}
+                </>
               )}
 
               {/* Filter Popover Component */}
@@ -2048,6 +2214,192 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
             </div>
           )}
 
+          {/* Broken-Link Health Summary Bar */}
+          {activeView !== 'friendProfile' && activeView !== 'friendCollection' && Object.keys(linkStatusMap).length > 0 && (() => {
+            const entries = Object.values(linkStatusMap);
+            const aliveCount = entries.filter((s) => s?.isAlive).length;
+            const brokenCount = entries.length - aliveCount;
+            return (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '10px',
+                  marginBottom: '18px',
+                  padding: '10px 14px',
+                  borderRadius: '12px',
+                  border: `1px solid ${brokenCount > 0 ? 'rgba(239, 68, 68, 0.3)' : 'rgba(16, 185, 129, 0.3)'}`,
+                  backgroundColor: brokenCount > 0
+                    ? (isDark ? 'rgba(239, 68, 68, 0.08)' : 'rgba(254, 242, 242, 0.9)')
+                    : (isDark ? 'rgba(16, 185, 129, 0.08)' : 'rgba(236, 253, 245, 0.9)'),
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', fontWeight: '600', color: colors.text }}>
+                  {brokenCount > 0 ? <AlertTriangle size={15} color="#ef4444" /> : <Activity size={15} color="#10b981" />}
+                  <span>
+                    Health Scan: {entries.length} checked • {aliveCount} online • {brokenCount} broken
+                  </span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  {['all', 'broken', 'alive'].map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => {
+                        setHealthFilter(mode);
+                        setCurrentPage(1);
+                      }}
+                      style={{
+                        padding: '4px 9px',
+                        borderRadius: '7px',
+                        border: `1px solid ${healthFilter === mode ? colors.accent : colors.border}`,
+                        backgroundColor: healthFilter === mode ? colors.accentLight : 'transparent',
+                        color: healthFilter === mode ? colors.accent : colors.textSecondary,
+                        fontSize: '11.5px',
+                        fontWeight: '600',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {mode === 'all' ? 'All Links' : mode === 'broken' ? `Broken (${brokenCount})` : `Online (${aliveCount})`}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLinkStatusMap({});
+                      setHealthFilter('all');
+                    }}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: colors.textTertiary,
+                      fontSize: '11.5px',
+                      fontWeight: '600',
+                      cursor: 'pointer',
+                      padding: '4px 6px',
+                    }}
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Friend Public Collection Interactive Rating & Reviews Bar */}
+          {activeView === 'friendCollection' && activeFriendCol && (
+            <div
+              style={{
+                marginBottom: '22px',
+                padding: '16px 18px',
+                borderRadius: '14px',
+                border: `1px solid ${colors.border}`,
+                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.02)' : '#ffffff',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Star size={16} style={{ color: '#fbbf24', fill: '#fbbf24' }} />
+                    <span style={{ fontSize: '15px', fontWeight: '700', color: colors.text }}>
+                      {activeFriendCol.averageRating > 0 ? Number(activeFriendCol.averageRating).toFixed(1) : 'Unrated'}
+                    </span>
+                    <span style={{ fontSize: '12px', color: colors.textSecondary }}>
+                      ({activeFriendCol.totalRatings ?? activeFriendCol.ratingsCount ?? friendCollectionRatings.length} ratings)
+                    </span>
+                  </div>
+                </div>
+
+                {activeFriendCol.ownerId !== currentUser?.id && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '12px', fontWeight: '600', color: colors.textSecondary }}>
+                      Your Rating:
+                    </span>
+                    <StarRating
+                      rating={activeFriendCol.currentUserRating ?? activeFriendCol.userRating ?? 0}
+                      onRate={(score) => {
+                        if (score >= 1) {
+                          handleRateFriendCollection(activeFriendCol.id, score, collectionReviewDraft);
+                        }
+                      }}
+                      size={16}
+                      showScore={Boolean(activeFriendCol.currentUserRating ?? activeFriendCol.userRating)}
+                      theme={theme}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {activeFriendCol.ownerId !== currentUser?.id && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const score = activeFriendCol.currentUserRating ?? activeFriendCol.userRating ?? 5;
+                    handleRateFriendCollection(activeFriendCol.id, score, collectionReviewDraft);
+                  }}
+                  style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
+                >
+                  <input
+                    type="text"
+                    value={collectionReviewDraft}
+                    onChange={(e) => setCollectionReviewDraft(e.target.value)}
+                    placeholder="Write an optional review note for this friend's collection..."
+                    maxLength={500}
+                    style={{
+                      flex: 1,
+                      minWidth: '220px',
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: `1px solid ${colors.border}`,
+                      backgroundColor: isDark ? 'rgba(0, 0, 0, 0.25)' : '#f8fafc',
+                      color: colors.text,
+                      fontSize: '12.5px',
+                      outline: 'none',
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    disabled={isSubmittingCollectionRating}
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: '8px',
+                      border: 'none',
+                      backgroundColor: colors.accent,
+                      color: '#ffffff',
+                      fontSize: '12px',
+                      fontWeight: '600',
+                      cursor: isSubmittingCollectionRating ? 'wait' : 'pointer',
+                    }}
+                  >
+                    {isSubmittingCollectionRating ? 'Saving...' : 'Submit Review'}
+                  </button>
+                </form>
+              )}
+
+              {friendCollectionRatings.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '8px', borderTop: `1px solid ${colors.border}` }}>
+                  {friendCollectionRatings.slice(0, 5).map((r) => (
+                    <div key={r.id} style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', fontSize: '12px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: '600', color: '#818cf8' }}>@{r.username || 'friend'}</span>
+                        <span style={{ color: '#fbbf24', fontWeight: '700' }}>{r.score}★</span>
+                        {r.review && <span style={{ color: colors.textSecondary }}>"{r.review}"</span>}
+                      </div>
+                      <span style={{ fontSize: '11px', color: colors.textTertiary }}>
+                        {r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ''}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Links Render Area */}
           {isLoadingApi ? (
             /* Skeleton Loading Grid */
@@ -2197,7 +2549,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
                         <span>{col.totalLinks || 0} links</span>
                         {col.averageRating ? (
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', color: '#fbbf24', fontWeight: '600' }}>
-                            <Star size={12} style={{ fill: '#fbbf24' }} /> {col.averageRating.toFixed(1)} ({col.ratingsCount})
+                            <Star size={12} style={{ fill: '#fbbf24' }} /> {col.averageRating.toFixed(1)} ({col.totalRatings ?? col.ratingsCount ?? 0})
                           </span>
                         ) : (
                           <span>Unrated</span>
@@ -2349,6 +2701,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
                   isSelected={item.id ? selectedLinkIds.includes(item.id) : false}
                   onToggleSelect={item.id ? () => setSelectedLinkIds(prev => prev.includes(item.id) ? prev.filter(x => x !== item.id) : [...prev, item.id]) : undefined}
                   onShowQr={(it) => setQrModalItem(it)}
+                  linkStatus={item.id ? linkStatusMap[item.id] : undefined}
                   onToggleFavorite={handleToggleFavorite}
                   onToggleReadLater={handleToggleReadLater}
                   onToggleWatched={() => handleToggleWatched(item.url)}
@@ -2397,6 +2750,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
                   isSelected={item.id ? selectedLinkIds.includes(item.id) : false}
                   onToggleSelect={item.id ? () => setSelectedLinkIds(prev => prev.includes(item.id) ? prev.filter(x => x !== item.id) : [...prev, item.id]) : undefined}
                   onShowQr={(it) => setQrModalItem(it)}
+                  linkStatus={item.id ? linkStatusMap[item.id] : undefined}
                   onToggleFavorite={handleToggleFavorite}
                   onToggleReadLater={handleToggleReadLater}
                   onToggleWatched={() => handleToggleWatched(item.url)}
@@ -2439,6 +2793,11 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         theme={theme}
         onShowToast={showToast}
         onShowQr={(it) => setQrModalItem(it)}
+        onStatusChecked={(linkId, statusRes) => {
+          if (linkId) {
+            setLinkStatusMap((prev) => ({ ...prev, [linkId]: statusRes }));
+          }
+        }}
       />
 
       {/* Quick Add Link Modal */}
@@ -2682,6 +3041,10 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         onSelectFriend={(friend) => {
           setIsFriendsModalOpen(false);
           handleSelectFriend(friend);
+        }}
+        onSaveFeedLink={(item) => {
+          setIsFriendsModalOpen(false);
+          handleSaveToMyCollection(item);
         }}
         theme={theme}
         onToast={showToast}

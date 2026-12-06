@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using LinkCollect.Application.DTOs.Auth;
 using LinkCollect.Application.DTOs.Collections;
+using LinkCollect.Application.DTOs.Friends;
 using LinkCollect.Application.DTOs.Links;
 
 namespace LinkCollect.IntegrationTests;
@@ -343,6 +344,97 @@ public class SecurityAndAccountApiTests : IClassFixture<LinkCollectWebApplicatio
         var legacyList = await client.GetFromJsonAsync<List<LinkDto>>("/api/links");
         Assert.NotNull(legacyList);
         Assert.Equal(4, legacyList!.Count);
+    }
+
+    [Fact]
+    public async Task SocialFeedAndCollectionRatings_ReturnsAttributionAndAggregates()
+    {
+        var (ownerClient, ownerAuth) = await CreateAuthenticatedUserAsync("feed_owner");
+        var (friendClient, friendAuth) = await CreateAuthenticatedUserAsync("feed_friend");
+        var (strangerClient, _) = await CreateAuthenticatedUserAsync("feed_stranger");
+
+        // Send and accept friend request between owner and friend
+        var reqRes = await friendClient.PostAsJsonAsync("/api/friends/requests", new SendFriendRequestDto
+        {
+            TargetIdentifier = ownerAuth.User.Username
+        });
+        Assert.Equal(HttpStatusCode.OK, reqRes.StatusCode);
+
+        var pending = await ownerClient.GetFromJsonAsync<List<FriendRequestDto>>("/api/friends/requests");
+        Assert.NotNull(pending);
+        Assert.Single(pending!);
+
+        var acceptRes = await ownerClient.PutAsync($"/api/friends/requests/{pending[0].Id}/accept", null);
+        Assert.Equal(HttpStatusCode.NoContent, acceptRes.StatusCode);
+
+        // Owner creates public collection + public link + private link; stranger creates public link
+        var colRes = await ownerClient.PostAsJsonAsync("/api/collections", new CreateCollectionDto
+        {
+            CollectionName = "Curated Systems",
+            Description = "Top architecture reads",
+            IsPublic = true
+        });
+        Assert.Equal(HttpStatusCode.Created, colRes.StatusCode);
+        var pubCol = await colRes.Content.ReadFromJsonAsync<CollectionDto>();
+        Assert.NotNull(pubCol);
+
+        var pubLinkRes = await ownerClient.PostAsJsonAsync("/api/links", new CreateLinkDto
+        {
+            Url = "https://example.org/distributed-systems",
+            Title = "Distributed Systems Notes",
+            CollectionId = pubCol!.Id,
+            IsPublic = true
+        });
+        Assert.Equal(HttpStatusCode.Created, pubLinkRes.StatusCode);
+
+        var privLinkRes = await ownerClient.PostAsJsonAsync("/api/links", new CreateLinkDto
+        {
+            Url = "https://example.org/private-secret",
+            Title = "Private Diary",
+            CollectionId = pubCol.Id,
+            IsPublic = false
+        });
+        Assert.Equal(HttpStatusCode.Created, privLinkRes.StatusCode);
+
+        var strangerLinkRes = await strangerClient.PostAsJsonAsync("/api/links", new CreateLinkDto
+        {
+            Url = "https://example.org/stranger-public",
+            Title = "Stranger Public Link",
+            IsPublic = true
+        });
+        Assert.Equal(HttpStatusCode.Created, strangerLinkRes.StatusCode);
+
+        // Friend's feed should contain ONLY owner's public link with owner/collection attribution
+        var feed = await friendClient.GetFromJsonAsync<List<SharedLinkDto>>("/api/social/feed?limit=10");
+        Assert.NotNull(feed);
+        Assert.Single(feed!);
+        Assert.Equal("Distributed Systems Notes", feed[0].Title);
+        Assert.Equal(ownerAuth.User.Username, feed[0].OwnerUsername);
+        Assert.Equal("Curated Systems", feed[0].CollectionName);
+
+        // Stranger's feed should be empty
+        var strangerFeed = await strangerClient.GetFromJsonAsync<List<SharedLinkDto>>("/api/social/feed?limit=10");
+        Assert.NotNull(strangerFeed);
+        Assert.Empty(strangerFeed!);
+
+        // Friend rates owner's public collection and gets updated aggregate counts
+        var rateRes = await friendClient.PostAsJsonAsync($"/api/social/collections/{pubCol.Id}/rate", new RateCollectionDto
+        {
+            Score = 5,
+            Review = "Crisp architecture resources!"
+        });
+        Assert.Equal(HttpStatusCode.OK, rateRes.StatusCode);
+        var ratingDto = await rateRes.Content.ReadFromJsonAsync<CollectionRatingDto>();
+        Assert.NotNull(ratingDto);
+        Assert.Equal(5, ratingDto!.Score);
+        Assert.Equal(5.0, ratingDto.AverageRating);
+        Assert.Equal(1, ratingDto.TotalRatings);
+        Assert.Equal(friendAuth.User.Username, ratingDto.Username);
+
+        var ratingsList = await friendClient.GetFromJsonAsync<List<CollectionRatingDto>>($"/api/social/collections/{pubCol.Id}/ratings");
+        Assert.NotNull(ratingsList);
+        Assert.Single(ratingsList!);
+        Assert.Equal("Crisp architecture resources!", ratingsList[0].Review);
     }
 }
 

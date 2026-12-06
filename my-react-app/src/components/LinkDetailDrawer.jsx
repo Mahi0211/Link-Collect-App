@@ -43,7 +43,8 @@ export const LinkDetailDrawer = ({
   onDeleteItem,
   theme = 'dark',
   onShowToast,
-  onShowQr
+  onShowQr,
+  onStatusChecked
 }) => {
   const colors = themes[theme] || themes.dark;
   const isDark = theme === 'dark';
@@ -78,9 +79,12 @@ export const LinkDetailDrawer = ({
     try {
       const res = await api.checkLinkStatus(url, item?.id || 0);
       setHealthStatus(res);
+      if (item?.id && onStatusChecked) onStatusChecked(item.id, res);
       if (onShowToast) onShowToast(res.isAlive ? `Link is Active (${res.statusCode})` : `Link returned ${res.statusText}`);
     } catch {
-      setHealthStatus({ isAlive: false, statusText: 'Check Failed' });
+      const fallback = { isAlive: false, statusText: 'Check Failed' };
+      setHealthStatus(fallback);
+      if (item?.id && onStatusChecked) onStatusChecked(item.id, fallback);
     } finally {
       setIsCheckingHealth(false);
     }
