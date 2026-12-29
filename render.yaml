@@ -16,3 +16,5 @@ services:
         value: LinkCollectApi
       - key: Jwt__Audience
         value: LinkCollectFrontend
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false

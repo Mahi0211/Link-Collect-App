@@ -45,6 +45,7 @@ var envOrigins = string.IsNullOrWhiteSpace(envOriginsRaw)
 
 var allowedOrigins = configuredOrigins
     .Concat(envOrigins)
+    .Select(o => o.Trim().TrimEnd('/'))
     .Where(o => !string.IsNullOrWhiteSpace(o))
     .Distinct(StringComparer.OrdinalIgnoreCase)
     .ToArray();

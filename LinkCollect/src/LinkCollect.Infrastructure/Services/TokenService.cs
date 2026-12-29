@@ -17,7 +17,8 @@ public static class JwtSettingsHelper
         var secret = configuration["Jwt:SecretKey"];
         if (string.IsNullOrWhiteSpace(secret))
         {
-            secret = Environment.GetEnvironmentVariable("JWT_SECRET");
+            secret = Environment.GetEnvironmentVariable("JWT_SECRET_KEY")
+                ?? Environment.GetEnvironmentVariable("JWT_SECRET");
         }
 
         if (string.IsNullOrWhiteSpace(secret) || Encoding.UTF8.GetByteCount(secret.Trim()) < MinimumSecretBytes)
