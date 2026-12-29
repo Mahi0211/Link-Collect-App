@@ -221,6 +221,10 @@ app.MapGet("/api/health", () => Results.Ok(new { status = "healthy", timestamp =
 app.MapControllers();
 app.MapHub<ChatHub>("/hubs/chat");
 
+// Ensure unmatched API or SignalR paths return clean JSON 404 instead of SPA index.html (405 on POST)
+app.Map("/api/{**catchAll}", () => Results.NotFound(new { message = "API endpoint not found." }));
+app.Map("/hubs/{**catchAll}", () => Results.NotFound(new { message = "SignalR hub endpoint not found." }));
+
 // Serve production frontend assets (React SPA)
 var possibleDistPaths = new[]
 {

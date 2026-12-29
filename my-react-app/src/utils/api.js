@@ -70,7 +70,20 @@ class ApiClient {
         return null;
       }
 
-      const data = await response.json().catch(() => null);
+      const contentType = response.headers.get('content-type') || '';
+      const rawText = await response.text().catch(() => '');
+      let data = null;
+      if (rawText) {
+        if (contentType.includes('application/json') || rawText.trim().startsWith('{') || rawText.trim().startsWith('[')) {
+          try {
+            data = JSON.parse(rawText);
+          } catch {
+            data = null;
+          }
+        } else if (response.ok) {
+          throw new Error(`API endpoint '${endpoint}' returned non-JSON content. Ensure the latest LinkCollect backend server is running.`);
+        }
+      }
 
       if (!response.ok) {
         let errorMsg = data?.message;
@@ -82,6 +95,9 @@ class ApiClient {
         }
         if (!errorMsg && data?.title) {
           errorMsg = data.title;
+        }
+        if (!errorMsg && response.status === 405) {
+          errorMsg = 'Chat API endpoint unavailable (HTTP 405). Restart the LinkCollect backend server with the latest build.';
         }
         if (!errorMsg) {
           errorMsg = `Request failed with status ${response.status}`;

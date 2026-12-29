@@ -729,6 +729,10 @@ public class SecurityAndAccountApiTests : IClassFixture<LinkCollectWebApplicatio
         // 5. Stranger cannot inspect Alice-Bob conversation or message either user
         var strangerHistoryRes = await strangerClient.GetAsync($"/api/chat/messages/{aliceAuth.User.Id}");
         Assert.Equal(HttpStatusCode.NotFound, strangerHistoryRes.StatusCode);
+
+        // 6. Unmatched API routes must return 404 NotFound (never fall through to SPA HTML 405)
+        var unmatchedApiPost = await aliceClient.PostAsJsonAsync("/api/nonexistent-route-probe", new { test = 1 });
+        Assert.Equal(HttpStatusCode.NotFound, unmatchedApiPost.StatusCode);
     }
 }
 
