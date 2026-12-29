@@ -2452,13 +2452,7 @@ export function EditProfilePage({
                     <button
                       type="button"
                       data-testid="profile-friend-chat-btn"
-                      onClick={() => {
-                        if (onOpenChat) {
-                          onOpenChat(curator);
-                        } else {
-                          showFeedback(`Chat with @${curator.username} started!`, 'info');
-                        }
-                      }}
+                      onClick={() => onOpenChat?.(curator)}
                       style={{
                         width: '28px',
                         height: '28px',
