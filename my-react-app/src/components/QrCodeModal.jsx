@@ -91,7 +91,7 @@ export function QrCodeModal({ isOpen, onClose, link }) {
         aria-modal="true"
         aria-label="Link QR Code"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-6 text-center space-y-4"
+        className="lg-surface-elevated w-full max-w-sm rounded-[28px] overflow-hidden p-6 text-center space-y-4"
       >
         {/* Header */}
         <div className="flex items-center justify-between">

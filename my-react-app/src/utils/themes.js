@@ -1,85 +1,103 @@
-// Modern Design System Theme Tokens
+// iOS Liquid Glass Design System Theme Tokens (Obsidian Chrome Dark & Pearl Alabaster Light)
 export const themes = {
   light: {
     name: 'light',
-    bg: '#F8FAFC', // Slate 50
-    bgSecondary: '#FFFFFF', // Pure white surfaces
-    bgTertiary: '#F1F5F9', // Slate 100
-    sidebarBg: '#F8FAFC',
-    cardBg: '#FFFFFF',
-    cardHover: '#FAFAFA',
-    border: 'rgba(0, 0, 0, 0.08)',
-    borderLight: 'rgba(0, 0, 0, 0.04)',
-    borderActive: '#6366F1',
-    text: '#0F172A', // Slate 900
-    textSecondary: '#334155', // Slate 700
-    textTertiary: '#475569', // Slate 600 (>= 6:1 contrast on #FFFFFF / #F8FAFC)
-    accent: '#4F46E5', // Indigo 600
-    accentHover: '#4338CA',
-    accentLight: 'rgba(79, 70, 229, 0.08)',
-    accentFrom: '#4F46E5',
-    accentTo: '#9333EA',
-    tabActive: '#4F46E5',
-    tabInactive: '#F1F5F9',
-    favorite: '#F43F5E', // Rose 500
-    favoriteLight: 'rgba(244, 63, 94, 0.1)',
-    readLater: '#0284C7', // Sky 600
-    readLaterLight: 'rgba(2, 132, 199, 0.1)',
-    rating: '#F59E0B', // Amber 500
-    ratingLight: 'rgba(245, 158, 11, 0.12)',
-    rewatch: '#F97316', // Orange 500
-    rewatchLight: 'rgba(249, 115, 22, 0.12)',
-    watched: '#10B981', // Emerald 500
-    watchedLight: 'rgba(16, 185, 129, 0.12)',
-    danger: '#EF4444',
-    dangerLight: 'rgba(239, 68, 68, 0.1)',
-    success: '#10B981',
-    successLight: 'rgba(16, 185, 129, 0.1)',
-    shadowSm: '0 1px 2px 0 rgba(0, 0, 0, 0.04)',
-    shadowMd: '0 4px 12px -2px rgba(0, 0, 0, 0.08)',
-    shadowLg: '0 12px 24px -4px rgba(0, 0, 0, 0.12)',
-    glassBg: 'rgba(255, 255, 255, 0.85)',
-    glassBorder: 'rgba(0, 0, 0, 0.06)',
+    bg: '#ECEFF4',
+    bgSecondary: 'rgba(255, 255, 255, 0.68)',
+    bgTertiary: 'rgba(255, 255, 255, 0.44)',
+    sidebarBg: 'rgba(255, 255, 255, 0.54)',
+    cardBg: 'rgba(255, 255, 255, 0.58)',
+    cardHover: 'rgba(255, 255, 255, 0.78)',
+    border: 'rgba(15, 23, 42, 0.10)',
+    borderLight: 'rgba(15, 23, 42, 0.06)',
+    borderActive: 'rgba(22, 163, 74, 0.55)',
+    text: '#0B0D12',
+    textSecondary: '#2C3340',
+    textTertiary: '#4B5565', // >= 6:1 contrast on light pearl glass
+    accent: '#16A34A', // Luminous iOS Green (Light contrast safe)
+    accentHover: '#15803D',
+    accentLight: 'rgba(22, 163, 74, 0.12)',
+    accentFrom: '#22C55E',
+    accentTo: '#16A34A',
+    tabActive: '#0B0D12',
+    tabInactive: 'rgba(15, 23, 42, 0.05)',
+    favorite: '#E11D48',
+    favoriteLight: 'rgba(225, 29, 72, 0.11)',
+    readLater: '#0284C7',
+    readLaterLight: 'rgba(2, 132, 199, 0.11)',
+    rating: '#D97706',
+    ratingLight: 'rgba(217, 119, 6, 0.12)',
+    rewatch: '#EA580C',
+    rewatchLight: 'rgba(234, 88, 12, 0.12)',
+    watched: '#059669',
+    watchedLight: 'rgba(5, 150, 105, 0.12)',
+    danger: '#DC2626',
+    dangerLight: 'rgba(220, 38, 38, 0.10)',
+    success: '#16A34A',
+    successLight: 'rgba(22, 163, 74, 0.12)',
+    shadowSm: '0 4px 16px -4px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85)',
+    shadowMd: '0 12px 32px -10px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
+    shadowLg: '0 24px 60px -16px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.96)',
+    glassBg: 'rgba(255, 255, 255, 0.56)',
+    glassBgStrong: 'rgba(255, 255, 255, 0.80)',
+    glassBgSubtle: 'rgba(255, 255, 255, 0.36)',
+    glassBorder: 'rgba(255, 255, 255, 0.80)',
+    glassRimShadow:
+      'inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 1px 0 0 rgba(255, 255, 255, 0.65), inset 0 -1px 0 rgba(15, 23, 42, 0.06), 0 10px 30px -12px rgba(15, 23, 42, 0.14)',
+    chromeCtaBg: 'linear-gradient(180deg, rgba(22, 24, 30, 0.94) 0%, rgba(10, 12, 16, 0.98) 100%)',
+    chromeCtaText: '#FFFFFF',
+    glowAccent: '#16A34A',
+    glowAccentBg: 'rgba(22, 163, 74, 0.14)',
+    glowAccentBorder: 'rgba(22, 163, 74, 0.34)',
   },
   dark: {
     name: 'dark',
-    bg: '#09090B', // Deep Zinc 950
-    bgSecondary: '#121215', // Elevated surface
-    bgTertiary: '#18181B', // Zinc 900
-    sidebarBg: '#0D0D10',
-    cardBg: '#141417',
-    cardHover: '#1B1B20',
-    border: 'rgba(255, 255, 255, 0.08)',
-    borderLight: 'rgba(255, 255, 255, 0.04)',
-    borderActive: '#818CF8',
-    text: '#F4F4F5', // Zinc 100
-    textSecondary: '#D4D4D8', // Zinc 300
-    textTertiary: '#9CA3AF', // Gray 400 (>= 6:1 contrast on #141417 / #0D0D10)
-    accent: '#6366F1', // Indigo 500
-    accentHover: '#818CF8',
-    accentLight: 'rgba(99, 102, 241, 0.16)',
-    accentFrom: '#6366F1',
-    accentTo: '#A855F7',
-    tabActive: '#6366F1',
-    tabInactive: '#1E1E24',
-    favorite: '#FB7185', // Rose 400
-    favoriteLight: 'rgba(251, 113, 133, 0.16)',
-    readLater: '#38BDF8', // Sky 400
+    bg: '#020204',
+    bgSecondary: 'rgba(18, 20, 25, 0.56)',
+    bgTertiary: 'rgba(255, 255, 255, 0.06)',
+    sidebarBg: 'rgba(12, 14, 18, 0.48)',
+    cardBg: 'rgba(15, 17, 22, 0.46)',
+    cardHover: 'rgba(24, 27, 34, 0.62)',
+    border: 'rgba(255, 255, 255, 0.14)',
+    borderLight: 'rgba(255, 255, 255, 0.08)',
+    borderActive: 'rgba(48, 209, 88, 0.55)',
+    text: '#FFFFFF',
+    textSecondary: 'rgba(255, 255, 255, 0.80)',
+    textTertiary: 'rgba(255, 255, 255, 0.62)', // crisp high contrast over obsidian glass
+    accent: '#30D158', // Signature iOS Liquid Glass luminous green
+    accentHover: '#4ADE80',
+    accentLight: 'rgba(48, 209, 88, 0.14)',
+    accentFrom: '#34D399',
+    accentTo: '#30D158',
+    tabActive: '#FFFFFF',
+    tabInactive: 'rgba(255, 255, 255, 0.05)',
+    favorite: '#FF4567',
+    favoriteLight: 'rgba(255, 69, 103, 0.16)',
+    readLater: '#38BDF8',
     readLaterLight: 'rgba(56, 189, 248, 0.16)',
-    rating: '#FBBF24', // Amber 400
-    ratingLight: 'rgba(251, 191, 36, 0.18)',
-    rewatch: '#FB923C', // Orange 400
-    rewatchLight: 'rgba(251, 146, 60, 0.18)',
-    watched: '#34D399', // Emerald 400
-    watchedLight: 'rgba(52, 211, 153, 0.18)',
-    danger: '#F87171',
-    dangerLight: 'rgba(248, 113, 113, 0.16)',
-    success: '#34D399',
-    successLight: 'rgba(52, 211, 153, 0.16)',
-    shadowSm: '0 1px 3px 0 rgba(0, 0, 0, 0.4)',
-    shadowMd: '0 8px 20px -4px rgba(0, 0, 0, 0.5)',
-    shadowLg: '0 16px 32px -6px rgba(0, 0, 0, 0.7)',
-    glassBg: 'rgba(18, 18, 21, 0.85)',
-    glassBorder: 'rgba(255, 255, 255, 0.08)',
+    rating: '#FFD60A',
+    ratingLight: 'rgba(255, 214, 10, 0.16)',
+    rewatch: '#FF9F0A',
+    rewatchLight: 'rgba(255, 159, 10, 0.16)',
+    watched: '#30D158',
+    watchedLight: 'rgba(48, 209, 88, 0.16)',
+    danger: '#FF453A',
+    dangerLight: 'rgba(255, 69, 58, 0.16)',
+    success: '#30D158',
+    successLight: 'rgba(48, 209, 88, 0.16)',
+    shadowSm: '0 4px 16px -4px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.18)',
+    shadowMd: '0 14px 36px -10px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.22)',
+    shadowLg: '0 28px 70px -16px rgba(0, 0, 0, 0.86), inset 0 1px 0 rgba(255, 255, 255, 0.28)',
+    glassBg: 'rgba(14, 16, 20, 0.48)',
+    glassBgStrong: 'rgba(12, 14, 18, 0.78)',
+    glassBgSubtle: 'rgba(255, 255, 255, 0.05)',
+    glassBorder: 'rgba(255, 255, 255, 0.18)',
+    glassRimShadow:
+      'inset 0 1px 0 rgba(255, 255, 255, 0.30), inset 1px 0 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(255, 255, 255, 0.14), inset -1px 0 0 rgba(255, 255, 255, 0.06), 0 16px 40px -16px rgba(0, 0, 0, 0.80)',
+    chromeCtaBg: 'linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(226, 232, 240, 0.88) 100%)',
+    chromeCtaText: '#090A0D',
+    glowAccent: '#30D158',
+    glowAccentBg: 'rgba(48, 209, 88, 0.18)',
+    glowAccentBorder: 'rgba(74, 222, 128, 0.44)',
   }
 };

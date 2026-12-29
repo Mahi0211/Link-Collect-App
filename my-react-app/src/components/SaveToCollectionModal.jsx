@@ -83,15 +83,13 @@ export const SaveToCollectionModal = ({
         role="dialog"
         aria-modal="true"
         aria-label="Save to My Collection"
+        className="lg-surface-elevated"
         style={{
-          backgroundColor: isDark ? colors.bgSecondary : '#ffffff',
-          border: `1px solid ${colors.border}`,
-          borderRadius: '16px',
+          borderRadius: '28px',
           width: '100%',
-          maxWidth: '460px',
-          boxShadow: colors.shadowLg,
+          maxWidth: '468px',
           overflow: 'hidden',
-          animation: 'scaleUp 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+          animation: 'scaleUp 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards',
         }}
         onClick={(e) => e.stopPropagation()}
       >

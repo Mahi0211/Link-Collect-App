@@ -68,28 +68,27 @@ export const Header = ({
   return (
     <>
       <header
+        className="lg-surface"
         style={{
-          backgroundColor: isDark ? colors.glassBg : 'rgba(255, 255, 255, 0.9)',
-          backdropFilter: 'blur(12px)',
-          WebkitBackdropFilter: 'blur(12px)',
-          borderBottom: `1px solid ${colors.border}`,
           position: 'sticky',
-          top: 0,
+          top: isMobile ? 0 : '0px',
           zIndex: 35,
           width: '100%',
-          maxWidth: '100vw',
           boxSizing: 'border-box',
+          borderRadius: isMobile ? '0 0 22px 22px' : '9999px',
+          marginBottom: isMobile ? '0' : '6px',
+          flexShrink: 0,
         }}
       >
         {/* Main Bar */}
         <div
           style={{
-            height: isMobile ? '56px' : '64px',
+            height: isMobile ? '56px' : '60px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: isMobile ? '0 12px' : '0 24px',
-            gap: isMobile ? '8px' : '16px',
+            padding: isMobile ? '0 12px' : '0 14px 0 12px',
+            gap: isMobile ? '8px' : '12px',
             width: '100%',
             boxSizing: 'border-box',
           }}
@@ -98,45 +97,46 @@ export const Header = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
             <button
               onClick={onToggleSidebar}
+              className="lg-icon-btn"
               style={{
-                background: 'transparent',
-                border: `1px solid ${colors.border}`,
                 color: colors.textSecondary,
-                padding: '7px',
-                borderRadius: '8px',
+                width: '36px',
+                height: '36px',
+                borderRadius: '9999px',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                transition: 'all 0.15s ease',
               }}
               title={isSidebarOpen ? 'Hide Sidebar' : 'Show Sidebar'}
             >
-              <Menu size={18} />
+              <Menu size={17} />
             </button>
 
             {isMobile && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
                 <div
                   style={{
-                    width: '26px',
-                    height: '26px',
-                    borderRadius: '7px',
-                    background: `linear-gradient(135deg, ${colors.accentFrom}, ${colors.accentTo})`,
+                    width: '28px',
+                    height: '28px',
+                    borderRadius: '9999px',
+                    background: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.08)',
+                    border: `1px solid ${colors.border}`,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: '#ffffff',
+                    color: colors.accent,
                   }}
                 >
                   <Layers size={14} />
                 </div>
                 <span
                   style={{
-                    fontSize: '14px',
+                    fontSize: '14.5px',
                     fontWeight: '700',
                     fontFamily: 'var(--font-heading)',
                     color: colors.text,
+                    letterSpacing: '-0.02em',
                   }}
                 >
                   LinkCollect
@@ -145,21 +145,21 @@ export const Header = ({
             )}
           </div>
 
-          {/* Desktop Center: Omnibar */}
+          {/* Desktop Center: Pill Glass Omnibar */}
           {!isMobile && (
             <div
               style={{
                 flex: 1,
-                maxWidth: '520px',
+                maxWidth: '480px',
                 position: 'relative',
               }}
             >
               <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                 <Search
-                  size={16}
+                  size={15}
                   style={{
                     position: 'absolute',
-                    left: '14px',
+                    left: '15px',
                     color: colors.textTertiary,
                     pointerEvents: 'none',
                   }}
@@ -169,16 +169,14 @@ export const Header = ({
                   placeholder="Search links, tags, domains, notes..."
                   value={searchQuery}
                   onChange={(e) => onSearchChange(e.target.value)}
+                  className="lg-input"
                   style={{
                     width: '100%',
-                    padding: '9px 74px 9px 38px',
-                    borderRadius: '10px',
-                    backgroundColor: isDark ? '#141418' : '#f1f5f9',
-                    border: `1px solid ${searchQuery ? colors.accent : colors.border}`,
+                    padding: '8.5px 68px 8.5px 40px',
+                    borderRadius: '9999px',
                     color: colors.text,
                     fontSize: '13.5px',
                     outline: 'none',
-                    transition: 'all 0.2s ease',
                   }}
                 />
 
@@ -195,27 +193,30 @@ export const Header = ({
                     <button
                       onClick={() => onSearchChange('')}
                       style={{
-                        background: 'none',
+                        background: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.08)',
                         border: 'none',
-                        color: colors.textTertiary,
+                        borderRadius: '9999px',
+                        color: colors.textSecondary,
                         cursor: 'pointer',
-                        padding: '2px',
+                        width: '20px',
+                        height: '20px',
                         display: 'flex',
                         alignItems: 'center',
+                        justifyContent: 'center',
                       }}
                       title="Clear search"
                     >
-                      <X size={15} />
+                      <X size={12} />
                     </button>
                   ) : (
                     <button
                       onClick={onOpenCommandPalette}
                       style={{
-                        background: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
-                        border: 'none',
-                        borderRadius: '5px',
-                        padding: '2px 6px',
-                        fontSize: '11px',
+                        background: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.06)',
+                        border: `1px solid ${colors.borderLight}`,
+                        borderRadius: '9999px',
+                        padding: '2.5px 8px',
+                        fontSize: '10.5px',
                         fontWeight: '600',
                         color: colors.textTertiary,
                         cursor: 'pointer',
@@ -235,66 +236,46 @@ export const Header = ({
           )}
 
           {/* Right Action Cluster */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '6px' : '10px', flexShrink: 0 }}>
-            {/* Desktop View Mode Switcher */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '6px' : '8px', flexShrink: 0 }}>
+            {/* Desktop View Mode Segmented Pill */}
             {!isMobile && (
               <div
+                className="lg-input"
                 style={{
                   display: 'flex',
-                  backgroundColor: isDark ? '#141418' : '#f1f5f9',
                   padding: '3px',
-                  borderRadius: '8px',
-                  border: `1px solid ${colors.border}`,
+                  borderRadius: '9999px',
+                  gap: '2px',
                 }}
               >
-                <button
-                  onClick={() => onChangeViewMode('grid')}
-                  style={{
-                    background: viewMode === 'grid' ? (isDark ? '#272730' : '#ffffff') : 'transparent',
-                    border: 'none',
-                    color: viewMode === 'grid' ? colors.text : colors.textTertiary,
-                    padding: '6px 8px',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                  }}
-                  title="Grid View"
-                >
-                  <LayoutGrid size={15} />
-                </button>
-                <button
-                  onClick={() => onChangeViewMode('list')}
-                  style={{
-                    background: viewMode === 'list' ? (isDark ? '#272730' : '#ffffff') : 'transparent',
-                    border: 'none',
-                    color: viewMode === 'list' ? colors.text : colors.textTertiary,
-                    padding: '6px 8px',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                  }}
-                  title="List View"
-                >
-                  <List size={15} />
-                </button>
-                <button
-                  onClick={() => onChangeViewMode('kanban')}
-                  style={{
-                    background: viewMode === 'kanban' ? (isDark ? '#272730' : '#ffffff') : 'transparent',
-                    border: 'none',
-                    color: viewMode === 'kanban' ? colors.text : colors.textTertiary,
-                    padding: '6px 8px',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                  }}
-                  title="Kanban Board View"
-                >
-                  <Columns3 size={15} />
-                </button>
+                {[
+                  { id: 'grid', icon: LayoutGrid, label: 'Grid View' },
+                  { id: 'list', icon: List, label: 'List View' },
+                  { id: 'kanban', icon: Columns3, label: 'Kanban Board View' },
+                ].map((item) => {
+                  const active = viewMode === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => onChangeViewMode(item.id)}
+                      className={active ? 'lg-pill-active' : undefined}
+                      style={{
+                        background: active ? undefined : 'transparent',
+                        border: '1px solid transparent',
+                        color: active ? (isDark ? '#4ADE80' : '#15803D') : colors.textTertiary,
+                        padding: '5px 8.5px',
+                        borderRadius: '9999px',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        transition: 'all 0.18s ease',
+                      }}
+                      title={item.label}
+                    >
+                      {React.createElement(item.icon, { size: 14.5 })}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -303,12 +284,11 @@ export const Header = ({
               <select
                 value={sortOption}
                 onChange={(e) => onChangeSortOption(e.target.value)}
+                className="lg-input"
                 style={{
-                  backgroundColor: isDark ? '#141418' : '#f1f5f9',
                   color: colors.textSecondary,
-                  border: `1px solid ${colors.border}`,
-                  borderRadius: '8px',
-                  padding: '7px 10px',
+                  borderRadius: '9999px',
+                  padding: '7px 12px',
                   fontSize: '12px',
                   fontWeight: '500',
                   outline: 'none',
@@ -324,59 +304,51 @@ export const Header = ({
               </select>
             )}
 
-            {/* + Add Link Button */}
+            {/* + Add Link Glossy Chrome Pill Button */}
             <button
               onClick={onOpenAddModal}
+              className="lg-btn-chrome"
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '6px',
-                background: 'linear-gradient(135deg, #6661f1 0%, #793fed 100%)',
-                color: '#ffffff',
-                border: 'none',
-                padding: isMobile ? '7px 10px' : '8px 14px',
-                borderRadius: '8px',
-                fontSize: '13px',
+                justifyContent: 'center',
+                gap: '5px',
+                width: isMobile ? '34px' : undefined,
+                height: isMobile ? '34px' : undefined,
+                padding: isMobile ? 0 : '7.5px 15px',
+                borderRadius: '9999px',
+                fontSize: '12.5px',
                 fontWeight: '600',
                 cursor: 'pointer',
-                boxShadow: '0 2px 8px rgba(102, 97, 241, 0.35)',
-                transition: 'all 0.15s ease',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.transform = 'translateY(-1px)';
-                e.currentTarget.style.boxShadow = '0 4px 14px rgba(102, 97, 241, 0.55)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.transform = 'translateY(0)';
-                e.currentTarget.style.boxShadow = '0 2px 8px rgba(102, 97, 241, 0.35)';
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
               }}
               title="Add Link (N)"
             >
-              <Plus size={16} strokeWidth={2.2} />
+              <Plus size={15} strokeWidth={2.4} />
               {!isMobile && <span>New Link</span>}
             </button>
 
-            {/* Surprise Me / What to Read Next */}
+            {/* Surprise Me */}
             {onOpenSurpriseMe && (
               <button
                 onClick={onOpenSurpriseMe}
+                className="lg-icon-btn"
                 style={{
-                  background: isDark ? '#141418' : '#f1f5f9',
-                  border: `1px solid ${colors.border}`,
-                  color: '#eab308',
-                  padding: '7px 10px',
-                  borderRadius: '8px',
+                  color: isDark ? '#FFD60A' : '#CA8A04',
+                  padding: isMobile ? '7px' : '7px 12px',
+                  borderRadius: '9999px',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '5px',
                   fontSize: '12px',
-                  fontWeight: '600'
+                  fontWeight: '600',
                 }}
                 title="Surprise Me • Pick What to Read Next"
               >
-                <Sparkles size={14} className="animate-pulse" />
-                {!isMobile && <span>Surprise Me</span>}
+                <Sparkles size={14} />
+                {!isMobile && <span>Surprise</span>}
               </button>
             )}
 
@@ -385,18 +357,17 @@ export const Header = ({
               <button
                 type="button"
                 onClick={onOpenAssistant}
+                className="lg-icon-btn"
                 style={{
-                  background: isDark ? '#141418' : '#f1f5f9',
-                  border: `1px solid ${colors.border}`,
-                  color: isDark ? '#a5b4fc' : colors.accent,
-                  padding: '7px 10px',
-                  borderRadius: '8px',
+                  color: isDark ? '#4ADE80' : '#15803D',
+                  padding: isMobile ? '7px' : '7px 12px',
+                  borderRadius: '9999px',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '5px',
                   fontSize: '12px',
-                  fontWeight: '600'
+                  fontWeight: '600',
                 }}
                 title="Open Library AI Assistant"
               >
@@ -406,15 +377,15 @@ export const Header = ({
             )}
 
             {/* Import / Export */}
-            {onOpenImportExport && (
+            {onOpenImportExport && !isMobile && (
               <button
                 onClick={onOpenImportExport}
+                className="lg-icon-btn"
                 style={{
-                  background: isDark ? '#141418' : '#f1f5f9',
-                  border: `1px solid ${colors.border}`,
                   color: colors.text,
-                  padding: '7px',
-                  borderRadius: '8px',
+                  width: '34px',
+                  height: '34px',
+                  borderRadius: '9999px',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
@@ -422,19 +393,19 @@ export const Header = ({
                 }}
                 title="Import & Export Bookmarks (HTML, CSV, JSON)"
               >
-                <Upload size={15} />
+                <Upload size={14.5} />
               </button>
             )}
 
             {/* Theme Toggle */}
             <button
               onClick={onToggleTheme}
+              className="lg-icon-btn"
               style={{
-                background: isDark ? '#141418' : '#f1f5f9',
-                border: `1px solid ${colors.border}`,
                 color: colors.text,
-                padding: '7px',
-                borderRadius: '8px',
+                width: '34px',
+                height: '34px',
+                borderRadius: '9999px',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
@@ -442,7 +413,7 @@ export const Header = ({
               }}
               title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             >
-              {isDark ? <Sun size={15} /> : <Moon size={15} />}
+              {isDark ? <Sun size={14.5} /> : <Moon size={14.5} />}
             </button>
 
             {/* Profile Trigger */}
@@ -450,28 +421,24 @@ export const Header = ({
               <button
                 onClick={() => setShowUserDropdown(!showUserDropdown)}
                 style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '8px',
-                  background: 'linear-gradient(135deg, #6661f1 0%, #793fed 100%)',
-                  border: 'none',
-                  color: '#ffffff',
+                  width: '34px',
+                  height: '34px',
+                  borderRadius: '9999px',
+                  background: isDark
+                    ? 'linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.08) 100%)'
+                    : 'linear-gradient(180deg, #1E2128 0%, #090A0E 100%)',
+                  border: `1px solid ${isDark ? 'rgba(255,255,255,0.32)' : 'rgba(255,255,255,0.22)'}`,
+                  color: '#FFFFFF',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   cursor: 'pointer',
                   fontWeight: '700',
                   fontSize: '12.5px',
-                  boxShadow: '0 2px 8px rgba(102, 97, 241, 0.35)',
-                  transition: 'all 0.15s ease',
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = 'scale(1.05)';
-                  e.currentTarget.style.boxShadow = '0 4px 14px rgba(102, 97, 241, 0.55)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = 'scale(1)';
-                  e.currentTarget.style.boxShadow = '0 2px 8px rgba(102, 97, 241, 0.35)';
+                  boxShadow: isDark
+                    ? 'inset 0 1px 0 rgba(255,255,255,0.38), 0 6px 16px -6px rgba(0,0,0,0.65)'
+                    : '0 6px 14px -6px rgba(15,23,42,0.45)',
+                  transition: 'transform 0.2s ease',
                 }}
                 title={user?.name || user?.username || 'Profile'}
               >
@@ -481,18 +448,16 @@ export const Header = ({
               {/* Profile Dropdown */}
               {showUserDropdown && (
                 <div
+                  className="lg-surface-elevated"
                   style={{
                     position: 'absolute',
                     right: 0,
-                    top: '40px',
-                    width: '210px',
-                    backgroundColor: isDark ? '#18181f' : '#ffffff',
-                    border: `1px solid ${colors.border}`,
-                    borderRadius: '12px',
-                    boxShadow: colors.shadowLg,
+                    top: '44px',
+                    width: '220px',
+                    borderRadius: '20px',
                     padding: '8px',
                     zIndex: 60,
-                    animation: 'scaleUp 0.15s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                    animation: 'scaleUp 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards',
                   }}
                 >
                   <div style={{ padding: '8px 10px', borderBottom: `1px solid ${colors.borderLight}`, marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -500,16 +465,16 @@ export const Header = ({
                       style={{
                         width: '32px',
                         height: '32px',
-                        borderRadius: '8px',
-                        background: 'linear-gradient(135deg, #6661f1 0%, #793fed 100%)',
-                        color: '#ffffff',
+                        borderRadius: '9999px',
+                        background: isDark ? 'rgba(255,255,255,0.14)' : '#0B0D12',
+                        border: `1px solid ${colors.border}`,
+                        color: isDark ? '#4ADE80' : '#FFFFFF',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         fontWeight: '700',
                         fontSize: '12px',
                         flexShrink: 0,
-                        boxShadow: '0 2px 6px rgba(102, 97, 241, 0.3)',
                       }}
                     >
                       {user?.username ? user.username.charAt(0).toUpperCase() : (user?.name ? user.name.charAt(0).toUpperCase() : 'U')}
@@ -660,12 +625,11 @@ export const Header = ({
                 placeholder="Search links, tags, domains..."
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
+                className="lg-input"
                 style={{
                   width: '100%',
                   padding: '8px 34px 8px 34px',
-                  borderRadius: '8px',
-                  backgroundColor: isDark ? '#141418' : '#f1f5f9',
-                  border: `1px solid ${searchQuery ? colors.accent : colors.border}`,
+                  borderRadius: '9999px',
                   color: colors.text,
                   fontSize: '13px',
                   outline: 'none',
@@ -694,62 +658,41 @@ export const Header = ({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
               {/* View Mode Toggle Buttons */}
               <div
+                className="lg-input"
                 style={{
                   display: 'flex',
-                  backgroundColor: isDark ? '#141418' : '#f1f5f9',
-                  padding: '2px',
-                  borderRadius: '8px',
-                  border: `1px solid ${colors.border}`,
+                  padding: '2.5px',
+                  borderRadius: '9999px',
+                  gap: '2px',
                 }}
               >
-                <button
-                  onClick={() => onChangeViewMode('grid')}
-                  style={{
-                    background: viewMode === 'grid' ? (isDark ? '#272730' : '#ffffff') : 'transparent',
-                    border: 'none',
-                    color: viewMode === 'grid' ? colors.text : colors.textTertiary,
-                    padding: '5px 8px',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                  }}
-                  title="Grid View"
-                >
-                  <LayoutGrid size={14} />
-                </button>
-                <button
-                  onClick={() => onChangeViewMode('list')}
-                  style={{
-                    background: viewMode === 'list' ? (isDark ? '#272730' : '#ffffff') : 'transparent',
-                    border: 'none',
-                    color: viewMode === 'list' ? colors.text : colors.textTertiary,
-                    padding: '5px 8px',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                  }}
-                  title="List View"
-                >
-                  <List size={14} />
-                </button>
-                <button
-                  onClick={() => onChangeViewMode('kanban')}
-                  style={{
-                    background: viewMode === 'kanban' ? (isDark ? '#272730' : '#ffffff') : 'transparent',
-                    border: 'none',
-                    color: viewMode === 'kanban' ? colors.text : colors.textTertiary,
-                    padding: '5px 8px',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                  }}
-                  title="Kanban Board View"
-                >
-                  <Columns3 size={14} />
-                </button>
+                {[
+                  { id: 'grid', icon: LayoutGrid, title: 'Grid View' },
+                  { id: 'list', icon: List, title: 'List View' },
+                  { id: 'kanban', icon: Columns3, title: 'Kanban Board View' },
+                ].map((item) => {
+                  const active = viewMode === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => onChangeViewMode(item.id)}
+                      className={active ? 'lg-pill-active' : undefined}
+                      style={{
+                        background: active ? undefined : 'transparent',
+                        border: '1px solid transparent',
+                        color: active ? (isDark ? '#4ADE80' : '#15803D') : colors.textTertiary,
+                        padding: '5px 8px',
+                        borderRadius: '9999px',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                      }}
+                      title={item.title}
+                    >
+                      {React.createElement(item.icon, { size: 14 })}
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Mobile Sort Dropdown */}
@@ -757,12 +700,11 @@ export const Header = ({
                 <select
                   value={sortOption}
                   onChange={(e) => onChangeSortOption(e.target.value)}
+                  className="lg-input"
                   style={{
-                    backgroundColor: isDark ? '#141418' : '#f1f5f9',
                     color: colors.textSecondary,
-                    border: `1px solid ${colors.border}`,
-                    borderRadius: '8px',
-                    padding: '5px 8px',
+                    borderRadius: '9999px',
+                    padding: '5px 10px',
                     fontSize: '11.5px',
                     fontWeight: '500',
                     outline: 'none',
@@ -798,15 +740,13 @@ export const Header = ({
           }}
         >
           <div
+            className="lg-surface-elevated"
             style={{
-              backgroundColor: isDark ? '#18181f' : '#ffffff',
-              border: `1px solid ${colors.border}`,
-              borderRadius: '16px',
-              padding: '24px',
-              maxWidth: '360px',
+              borderRadius: '26px',
+              padding: '26px',
+              maxWidth: '370px',
               width: '100%',
-              boxShadow: colors.shadowLg,
-              animation: 'scaleUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+              animation: 'scaleUp 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards',
             }}
           >
             <h3 style={{ margin: '0 0 8px 0', fontSize: '18px', fontWeight: '600', color: colors.text }}>

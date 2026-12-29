@@ -191,18 +191,16 @@ export const FriendsModal = ({
         role="dialog"
         aria-modal="true"
         aria-label="Friends and Social Sharing"
+        className="lg-surface-elevated"
         style={{
           width: '100%',
-          maxWidth: '540px',
+          maxWidth: '550px',
           maxHeight: '85vh',
-          backgroundColor: isDark ? '#141418' : '#ffffff',
-          borderRadius: '16px',
-          border: `1px solid ${colors.border}`,
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
+          borderRadius: '28px',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
-          animation: 'scaleUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+          animation: 'scaleUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards',
         }}
       >
         {/* Modal Header */}

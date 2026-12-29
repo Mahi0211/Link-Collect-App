@@ -37,7 +37,7 @@ export function BookmarkletModal({ isOpen, onClose }) {
         aria-modal="true"
         aria-label="1-Click Browser Bookmarklet"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden p-6 space-y-5"
+        className="lg-surface-elevated w-full max-w-lg rounded-[28px] overflow-hidden p-6 space-y-5"
       >
         {/* Header */}
         <div className="flex items-center justify-between">

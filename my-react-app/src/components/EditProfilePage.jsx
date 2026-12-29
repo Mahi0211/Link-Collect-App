@@ -777,20 +777,16 @@ export function EditProfilePage({
             type="button"
             onClick={handleSave}
             disabled={isSaving}
+            className="lg-btn-emerald"
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: '7px',
               padding: '8px 18px',
-              borderRadius: '8px',
-              border: 'none',
-              background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
-              color: '#ffffff',
+              borderRadius: '9999px',
               fontSize: '13px',
               fontWeight: '600',
               cursor: isSaving ? 'not-allowed' : 'pointer',
-              boxShadow: '0 4px 14px rgba(99, 102, 241, 0.35)',
-              transition: 'all 0.15s ease',
               opacity: isSaving ? 0.7 : 1,
             }}
           >
@@ -806,13 +802,11 @@ export function EditProfilePage({
 
       {/* COVER BANNER & PROFILE HERO */}
       <div
+        className="lg-surface"
         style={{
-          borderRadius: '18px',
-          border: `1px solid ${colors.border}`,
-          backgroundColor: isDark ? colors.cardBg : '#ffffff',
+          borderRadius: '28px',
           overflow: 'hidden',
           marginBottom: '24px',
-          boxShadow: isDark ? '0 12px 30px rgba(0, 0, 0, 0.5)' : colors.shadowMd,
         }}
       >
         {/* Cover Image Canvas */}
@@ -823,7 +817,9 @@ export function EditProfilePage({
             position: 'relative',
             background: coverUrl
               ? `url(${coverUrl}) center/cover no-repeat`
-              : 'radial-gradient(ellipse at 70% 30%, #2e1065 0%, #1e1b4b 45%, #0f172a 100%)',
+              : isDark
+              ? 'radial-gradient(ellipse at 68% 28%, rgba(74, 222, 128, 0.20) 0%, rgba(45, 50, 62, 0.45) 45%, rgba(6, 7, 10, 0.94) 100%)'
+              : 'radial-gradient(ellipse at 68% 28%, rgba(22, 163, 74, 0.16) 0%, rgba(203, 213, 225, 0.75) 50%, rgba(241, 245, 249, 0.95) 100%)',
           }}
         >
           {/* Cover Controls (Top Right) */}
@@ -909,19 +905,23 @@ export function EditProfilePage({
                 style={{
                   width: '94px',
                   height: '94px',
-                  borderRadius: '24px',
-                  border: `4px solid ${isDark ? colors.cardBg : '#ffffff'}`,
-                  backgroundColor: '#1f1e2e',
+                  borderRadius: '26px',
+                  border: `2px solid ${isDark ? 'rgba(255, 255, 255, 0.32)' : 'rgba(255, 255, 255, 0.95)'}`,
+                  backgroundColor: '#12141a',
                   background: avatarUrl
                     ? `url(${avatarUrl}) center/cover no-repeat`
-                    : 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #ec4899 100%)',
+                    : isDark
+                    ? 'radial-gradient(circle at 28% 22%, rgba(255,255,255,0.28) 0%, rgba(28,32,40,0.92) 56%, rgba(48,209,88,0.28) 100%)'
+                    : 'radial-gradient(circle at 28% 22%, #FFFFFF 0%, #CBD5E1 62%, rgba(22,163,74,0.26) 100%)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#ffffff',
+                  color: isDark ? '#4ADE80' : '#0B0D12',
                   fontWeight: '700',
-                  fontSize: '32px',
-                  boxShadow: '0 8px 25px rgba(0, 0, 0, 0.45)',
+                  fontSize: '34px',
+                  boxShadow: isDark
+                    ? 'inset 0 1px 0 rgba(255,255,255,0.42), 0 12px 30px rgba(0, 0, 0, 0.6)'
+                    : 'inset 0 1px 0 rgba(255,255,255,1), 0 12px 24px rgba(15, 23, 42, 0.16)',
                   overflow: 'hidden',
                 }}
               >
@@ -936,9 +936,9 @@ export function EditProfilePage({
                   width: '14px',
                   height: '14px',
                   borderRadius: '50%',
-                  backgroundColor: '#10b981',
-                  border: `3px solid ${isDark ? colors.cardBg : '#ffffff'}`,
-                  boxShadow: '0 0 10px rgba(16, 185, 129, 0.8)',
+                  backgroundColor: '#30D158',
+                  border: `2.5px solid ${isDark ? '#0B0D12' : '#FFFFFF'}`,
+                  boxShadow: '0 0 12px rgba(48, 209, 88, 0.85)',
                 }}
               />
             </div>
@@ -965,16 +965,16 @@ export function EditProfilePage({
                     gap: '4px',
                     fontSize: '10px',
                     fontWeight: '700',
-                    padding: '3px 8px',
-                    borderRadius: '5px',
-                    backgroundColor: 'rgba(139, 92, 246, 0.15)',
-                    color: '#a78bfa',
-                    border: '1px solid rgba(139, 92, 246, 0.3)',
+                    padding: '3px 9px',
+                    borderRadius: '9999px',
+                    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.08)',
+                    color: isDark ? '#F8FAFC' : '#0B0D12',
+                    border: `1px solid ${isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(15, 23, 42, 0.14)'}`,
                     textTransform: 'uppercase',
-                    letterSpacing: '0.04em',
+                    letterSpacing: '0.05em',
                   }}
                 >
-                  <Star size={11} fill="#a78bfa" />
+                  <Star size={11} fill="currentColor" />
                   <span>PRO MEMBER</span>
                 </span>
 
@@ -1091,7 +1091,9 @@ export function EditProfilePage({
           {/* CARD 1: Personal Information */}
           <div
             style={{
-              backgroundColor: isDark ? colors.cardBg : '#ffffff',
+              backgroundColor: colors.cardBg,
+                backdropFilter: 'blur(24px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(180%)',
               border: `1px solid ${colors.border}`,
               borderRadius: '16px',
               padding: '24px',
@@ -1412,7 +1414,9 @@ export function EditProfilePage({
           {/* CARD 2: Social Profiles & Portfolios */}
           <div
             style={{
-              backgroundColor: isDark ? colors.cardBg : '#ffffff',
+              backgroundColor: colors.cardBg,
+                backdropFilter: 'blur(24px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(180%)',
               border: `1px solid ${colors.border}`,
               borderRadius: '16px',
               padding: '24px',
@@ -1629,7 +1633,9 @@ export function EditProfilePage({
           <div
             data-testid="security-settings-card"
             style={{
-              backgroundColor: isDark ? colors.cardBg : '#ffffff',
+              backgroundColor: colors.cardBg,
+                backdropFilter: 'blur(24px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(180%)',
               border: `1px solid ${colors.border}`,
               borderRadius: '16px',
               padding: '22px 24px',
@@ -1786,7 +1792,9 @@ export function EditProfilePage({
           {/* CARD 3: Account Management & Deletion */}
           <div
             style={{
-              backgroundColor: isDark ? colors.cardBg : '#ffffff',
+              backgroundColor: colors.cardBg,
+                backdropFilter: 'blur(24px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(180%)',
               border: isDark ? '1px solid rgba(239, 68, 68, 0.35)' : '1px solid #fecaca',
               borderRadius: '16px',
               padding: '22px 24px',
@@ -1886,7 +1894,9 @@ export function EditProfilePage({
               style={{
                 padding: '22px 24px',
                 borderRadius: '18px',
-                backgroundColor: isDark ? colors.cardBg : '#ffffff',
+                backgroundColor: colors.cardBg,
+                backdropFilter: 'blur(24px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(180%)',
                 border: `1px solid ${colors.border}`,
                 boxShadow: isDark ? '0 8px 30px rgba(0, 0, 0, 0.4)' : colors.shadowSm,
               }}
@@ -2042,7 +2052,9 @@ export function EditProfilePage({
               style={{
                 padding: '24px 20px',
                 borderRadius: '14px',
-                backgroundColor: isDark ? colors.cardBg : '#ffffff',
+                backgroundColor: colors.cardBg,
+                backdropFilter: 'blur(24px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(180%)',
                 border: `1px dashed ${colors.border}`,
                 textAlign: 'center',
                 boxShadow: isDark ? '0 4px 16px rgba(0, 0, 0, 0.25)' : colors.shadowSm,
@@ -2064,7 +2076,9 @@ export function EditProfilePage({
               style={{
                 padding: '16px',
                 borderRadius: '14px',
-                backgroundColor: isDark ? colors.cardBg : '#ffffff',
+                backgroundColor: colors.cardBg,
+                backdropFilter: 'blur(24px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(180%)',
                 border: `1px solid ${colors.border}`,
               }}
             >
@@ -2134,7 +2148,9 @@ export function EditProfilePage({
               style={{
                 padding: '20px',
                 borderRadius: '14px',
-                backgroundColor: isDark ? colors.cardBg : '#ffffff',
+                backgroundColor: colors.cardBg,
+                backdropFilter: 'blur(24px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(180%)',
                 border: `1px dashed ${colors.border}`,
                 textAlign: 'center',
               }}
@@ -2155,7 +2171,9 @@ export function EditProfilePage({
               style={{
                 padding: '16px',
                 borderRadius: '14px',
-                backgroundColor: isDark ? colors.cardBg : '#ffffff',
+                backgroundColor: colors.cardBg,
+                backdropFilter: 'blur(24px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(180%)',
                 border: `1px solid ${colors.border}`,
               }}
             >
@@ -2249,7 +2267,9 @@ export function EditProfilePage({
               style={{
                 padding: '20px',
                 borderRadius: '14px',
-                backgroundColor: isDark ? colors.cardBg : '#ffffff',
+                backgroundColor: colors.cardBg,
+                backdropFilter: 'blur(24px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(180%)',
                 border: `1px dashed ${colors.border}`,
                 textAlign: 'center',
               }}
@@ -2269,7 +2289,9 @@ export function EditProfilePage({
             style={{
               padding: '16px',
               borderRadius: '16px',
-              backgroundColor: isDark ? colors.cardBg : '#ffffff',
+              backgroundColor: colors.cardBg,
+                backdropFilter: 'blur(24px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(180%)',
               border: `1px solid ${colors.border}`,
               display: 'flex',
               flexDirection: 'column',
@@ -2538,7 +2560,9 @@ export function EditProfilePage({
         >
           <div
             style={{
-              backgroundColor: isDark ? colors.cardBg : '#ffffff',
+              backgroundColor: colors.cardBg,
+                backdropFilter: 'blur(24px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(180%)',
               border: `1px solid ${colors.border}`,
               borderRadius: '16px',
               padding: '24px',
@@ -2676,7 +2700,9 @@ export function EditProfilePage({
         >
           <div
             style={{
-              backgroundColor: isDark ? colors.cardBg : '#ffffff',
+              backgroundColor: colors.cardBg,
+                backdropFilter: 'blur(24px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(180%)',
               border: `1px solid ${colors.border}`,
               borderRadius: '16px',
               padding: '24px',
@@ -2928,7 +2954,9 @@ export function EditProfilePage({
           <form
             onSubmit={handleConfirmDeleteAccount}
             style={{
-              backgroundColor: isDark ? colors.cardBg : '#ffffff',
+              backgroundColor: colors.cardBg,
+                backdropFilter: 'blur(24px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(180%)',
               border: isDark ? '1px solid rgba(239, 68, 68, 0.4)' : '1px solid #fecaca',
               borderRadius: '16px',
               padding: '24px',

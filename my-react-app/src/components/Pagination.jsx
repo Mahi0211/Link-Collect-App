@@ -41,19 +41,20 @@ export const Pagination = ({
 
   return (
     <div
+      className="lg-capsule"
       style={{
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        marginTop: '32px',
-        paddingTop: '20px',
-        borderTop: `1px solid ${colors.border}`,
+        marginTop: '28px',
+        padding: '10px 18px',
+        borderRadius: '24px',
         flexWrap: 'wrap',
-        gap: '16px',
+        gap: '14px',
       }}
     >
       {/* Left: Summary and Page Size Selector */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
         <span style={{ fontSize: '13px', color: colors.textSecondary }}>
           Showing <strong style={{ color: colors.text }}>{startItem}–{endItem}</strong> of{' '}
           <strong style={{ color: colors.text }}>{totalItems}</strong> links
@@ -64,14 +65,13 @@ export const Pagination = ({
           <select
             value={itemsPerPage}
             onChange={(e) => onItemsPerPageChange(Number(e.target.value))}
+            className="lg-input"
             style={{
-              padding: '4px 8px',
-              borderRadius: '6px',
-              backgroundColor: isDark ? colors.bgTertiary : '#f1f5f9',
-              border: `1px solid ${colors.border}`,
+              padding: '4px 10px',
+              borderRadius: '9999px',
               color: colors.text,
               fontSize: '12px',
-              fontWeight: '500',
+              fontWeight: '600',
               outline: 'none',
               cursor: 'pointer',
             }}
@@ -84,24 +84,22 @@ export const Pagination = ({
       </div>
 
       {/* Right: Page Navigation Buttons */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
         {/* First Page Button */}
         <button
           onClick={() => onPageChange(1)}
           disabled={currentPage === 1}
+          className="lg-icon-btn"
           style={{
             width: '32px',
             height: '32px',
-            borderRadius: '6px',
-            border: `1px solid ${colors.border}`,
-            backgroundColor: isDark ? colors.bgTertiary : '#ffffff',
+            borderRadius: '9999px',
             color: currentPage === 1 ? colors.textTertiary : colors.text,
             cursor: currentPage === 1 ? 'not-allowed' : 'pointer',
-            opacity: currentPage === 1 ? 0.4 : 1,
+            opacity: currentPage === 1 ? 0.35 : 1,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            transition: 'all 0.15s ease',
           }}
           title="First Page"
         >
@@ -112,19 +110,17 @@ export const Pagination = ({
         <button
           onClick={() => onPageChange(currentPage - 1)}
           disabled={currentPage === 1}
+          className="lg-icon-btn"
           style={{
             width: '32px',
             height: '32px',
-            borderRadius: '6px',
-            border: `1px solid ${colors.border}`,
-            backgroundColor: isDark ? colors.bgTertiary : '#ffffff',
+            borderRadius: '9999px',
             color: currentPage === 1 ? colors.textTertiary : colors.text,
             cursor: currentPage === 1 ? 'not-allowed' : 'pointer',
-            opacity: currentPage === 1 ? 0.4 : 1,
+            opacity: currentPage === 1 ? 0.35 : 1,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            transition: 'all 0.15s ease',
           }}
           title="Previous Page"
         >
@@ -136,12 +132,11 @@ export const Pagination = ({
           <>
             <button
               onClick={() => onPageChange(1)}
+              className="lg-icon-btn"
               style={{
                 width: '32px',
                 height: '32px',
-                borderRadius: '6px',
-                border: `1px solid ${colors.border}`,
-                backgroundColor: isDark ? colors.bgTertiary : '#ffffff',
+                borderRadius: '9999px',
                 color: colors.text,
                 cursor: 'pointer',
                 fontSize: '12.5px',
@@ -162,20 +157,16 @@ export const Pagination = ({
             <button
               key={p}
               onClick={() => onPageChange(p)}
+              className={isActive ? 'lg-pill-active' : 'lg-icon-btn'}
               style={{
                 width: '32px',
                 height: '32px',
-                borderRadius: '6px',
-                border: isActive ? 'none' : `1px solid ${colors.border}`,
-                background: isActive
-                  ? 'linear-gradient(135deg, #6661f1 0%, #793fed 100%)'
-                  : (isDark ? colors.bgTertiary : '#ffffff'),
-                color: isActive ? '#ffffff' : colors.text,
+                borderRadius: '9999px',
+                color: isActive ? (isDark ? '#4ADE80' : '#15803D') : colors.text,
                 cursor: 'pointer',
                 fontSize: '12.5px',
                 fontWeight: isActive ? '700' : '500',
-                transition: 'all 0.15s ease',
-                boxShadow: isActive ? '0 2px 8px rgba(102, 97, 241, 0.35)' : 'none',
+                transition: 'all 0.2s ease',
               }}
             >
               {p}
@@ -190,12 +181,11 @@ export const Pagination = ({
             )}
             <button
               onClick={() => onPageChange(totalPages)}
+              className="lg-icon-btn"
               style={{
                 width: '32px',
                 height: '32px',
-                borderRadius: '6px',
-                border: `1px solid ${colors.border}`,
-                backgroundColor: isDark ? colors.bgTertiary : '#ffffff',
+                borderRadius: '9999px',
                 color: colors.text,
                 cursor: 'pointer',
                 fontSize: '12.5px',
@@ -211,19 +201,17 @@ export const Pagination = ({
         <button
           onClick={() => onPageChange(currentPage + 1)}
           disabled={currentPage === totalPages}
+          className="lg-icon-btn"
           style={{
             width: '32px',
             height: '32px',
-            borderRadius: '6px',
-            border: `1px solid ${colors.border}`,
-            backgroundColor: isDark ? colors.bgTertiary : '#ffffff',
+            borderRadius: '9999px',
             color: currentPage === totalPages ? colors.textTertiary : colors.text,
             cursor: currentPage === totalPages ? 'not-allowed' : 'pointer',
-            opacity: currentPage === totalPages ? 0.4 : 1,
+            opacity: currentPage === totalPages ? 0.35 : 1,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            transition: 'all 0.15s ease',
           }}
           title="Next Page"
         >
@@ -234,19 +222,17 @@ export const Pagination = ({
         <button
           onClick={() => onPageChange(totalPages)}
           disabled={currentPage === totalPages}
+          className="lg-icon-btn"
           style={{
             width: '32px',
             height: '32px',
-            borderRadius: '6px',
-            border: `1px solid ${colors.border}`,
-            backgroundColor: isDark ? colors.bgTertiary : '#ffffff',
+            borderRadius: '9999px',
             color: currentPage === totalPages ? colors.textTertiary : colors.text,
             cursor: currentPage === totalPages ? 'not-allowed' : 'pointer',
-            opacity: currentPage === totalPages ? 0.4 : 1,
+            opacity: currentPage === totalPages ? 0.35 : 1,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            transition: 'all 0.15s ease',
           }}
           title="Last Page"
         >

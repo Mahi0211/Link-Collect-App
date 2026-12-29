@@ -61,10 +61,16 @@ class ErrorBoundary extends React.Component {
 }
 
 export default function App() {
-  // Initialize theme directly from localStorage
+  // Initialize theme directly from localStorage (default dark obsidian Liquid Glass)
   const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('linkapp-theme') || 'light';
+    return localStorage.getItem('linkapp-theme') || 'dark';
   });
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme', theme);
+    }
+  }, [theme]);
 
   // Initialize login state directly from localStorage
   const [isLoggedIn, setIsLoggedIn] = useState(() => {

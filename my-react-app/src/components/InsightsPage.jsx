@@ -100,10 +100,15 @@ export function InsightsPage({
   }, [links]);
 
   const cardSurface = {
-    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.03)' : '#ffffff',
+    background: isDark
+      ? 'linear-gradient(135deg, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0.02) 45%, rgba(255,255,255,0.06) 100%), rgba(14, 16, 20, 0.48)'
+      : 'linear-gradient(135deg, rgba(255,255,255,0.75) 0%, rgba(255,255,255,0.35) 100%)',
+    backdropFilter: 'blur(24px) saturate(180%)',
+    WebkitBackdropFilter: 'blur(24px) saturate(180%)',
     border: `1px solid ${colors.border}`,
-    borderRadius: '14px',
-    padding: '18px',
+    boxShadow: colors.glassRimShadow,
+    borderRadius: '24px',
+    padding: '20px',
   };
 
   return (

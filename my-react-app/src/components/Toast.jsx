@@ -7,32 +7,36 @@ export const Toast = ({ toast, onClose, theme = 'dark' }) => {
   const isDark = theme === 'dark';
 
   const icons = {
-    success: <CheckCircle2 size={18} className="text-emerald-500" />,
-    error: <AlertCircle size={18} className="text-rose-500" />,
-    info: <Info size={18} className="text-indigo-400" />
+    success: <CheckCircle2 size={17} style={{ color: isDark ? '#30D158' : '#16A34A', flexShrink: 0 }} />,
+    error: <AlertCircle size={17} style={{ color: isDark ? '#FF453A' : '#DC2626', flexShrink: 0 }} />,
+    info: <Info size={17} style={{ color: isDark ? '#E2E8F0' : '#0B0D12', flexShrink: 0 }} />
   };
 
   return (
     <div
+      className="lg-capsule"
       style={{
         position: 'fixed',
-        top: '76px',
+        top: '84px',
         right: '24px',
         zIndex: 9999,
         display: 'flex',
         alignItems: 'center',
-        gap: '12px',
-        padding: '12px 18px',
-        borderRadius: '12px',
-        backgroundColor: isDark ? '#18181b' : '#ffffff',
-        color: isDark ? '#f4f4f5' : '#0f172a',
-        border: `1px solid ${isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.08)'}`,
+        gap: '10px',
+        padding: '10px 16px',
+        borderRadius: '9999px',
+        backgroundColor: isDark ? 'rgba(14, 16, 20, 0.78)' : 'rgba(255, 255, 255, 0.84)',
+        color: isDark ? '#FFFFFF' : '#0B0D12',
+        border: `1px solid ${isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.92)'}`,
         boxShadow: isDark
-          ? '0 12px 32px rgba(0, 0, 0, 0.6)'
-          : '0 12px 32px rgba(0, 0, 0, 0.12)',
-        fontSize: '14px',
+          ? 'inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 18px 44px -10px rgba(0, 0, 0, 0.85)'
+          : 'inset 0 1px 0 rgba(255, 255, 255, 1), 0 16px 36px -10px rgba(15, 23, 42, 0.22)',
+        backdropFilter: 'blur(30px) saturate(200%)',
+        WebkitBackdropFilter: 'blur(30px) saturate(200%)',
+        fontSize: '13.5px',
         fontWeight: '500',
-        animation: 'fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+        maxWidth: 'calc(100vw - 32px)',
+        animation: 'fadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards',
       }}
     >
       {icons[toast.type || 'success']}
@@ -47,11 +51,11 @@ export const Toast = ({ toast, onClose, theme = 'dark' }) => {
             action();
           }}
           style={{
-            padding: '4px 10px',
-            borderRadius: '7px',
-            border: `1px solid ${isDark ? 'rgba(129, 140, 248, 0.45)' : 'rgba(79, 70, 229, 0.35)'}`,
-            backgroundColor: isDark ? 'rgba(99, 102, 241, 0.18)' : 'rgba(79, 70, 229, 0.1)',
-            color: isDark ? '#a5b4fc' : '#4f46e5',
+            padding: '4px 12px',
+            borderRadius: '9999px',
+            border: `1px solid ${isDark ? 'rgba(74, 222, 128, 0.48)' : 'rgba(22, 163, 74, 0.36)'}`,
+            backgroundColor: isDark ? 'rgba(48, 209, 88, 0.20)' : 'rgba(22, 163, 74, 0.12)',
+            color: isDark ? '#4ADE80' : '#15803D',
             fontSize: '12px',
             fontWeight: '700',
             cursor: 'pointer',
@@ -66,17 +70,22 @@ export const Toast = ({ toast, onClose, theme = 'dark' }) => {
         aria-label="Close notification"
         onClick={onClose}
         style={{
-          background: 'none',
+          background: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.06)',
           border: 'none',
+          borderRadius: '9999px',
           cursor: 'pointer',
-          color: isDark ? '#a1a1aa' : '#64748b',
+          color: isDark ? 'rgba(255, 255, 255, 0.72)' : '#4B5565',
           display: 'flex',
           alignItems: 'center',
-          padding: '2px',
-          marginLeft: '4px',
+          justifyContent: 'center',
+          width: '22px',
+          height: '22px',
+          padding: 0,
+          marginLeft: '2px',
+          flexShrink: 0,
         }}
       >
-        <X size={14} />
+        <X size={13} />
       </button>
     </div>
   );

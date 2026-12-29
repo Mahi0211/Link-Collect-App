@@ -141,7 +141,7 @@ export function SurpriseMeModal({
         role="dialog"
         aria-modal="true"
         aria-label="Surprise Me"
-        className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl p-6 text-center space-y-5"
+        className="lg-surface-elevated w-full max-w-md max-h-[90vh] overflow-y-auto rounded-[28px] p-6 text-center space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

@@ -133,21 +133,23 @@ export const KanbanView = ({
                 /* ignore malformed drag payload */
               }
             }}
+            className="lg-surface"
             style={{
-              backgroundColor: isDropTarget
+              background: isDropTarget
                 ? colors.accentLight
-                : (isDark ? 'rgba(24, 24, 27, 0.65)' : '#f8fafc'),
-              borderRadius: '14px',
+                : undefined,
+              borderRadius: '26px',
               border: isDropTarget
                 ? `2px dashed ${colors.accent}`
-                : `1px solid ${colors.border}`,
-              padding: '14px',
+                : undefined,
+              padding: '16px',
               display: 'flex',
               flexDirection: 'column',
               gap: '12px',
-              maxHeight: 'calc(100vh - 160px)',
+              maxHeight: 'calc(100vh - 168px)',
               overflowY: 'auto',
-              transition: 'border-color 0.15s ease, background-color 0.15s ease',
+              transition: 'border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease',
+              boxShadow: isDropTarget ? `0 0 28px -8px ${colors.accent}` : undefined,
             }}
           >
             {/* Column Header */}
@@ -156,23 +158,36 @@ export const KanbanView = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                paddingBottom: '8px',
+                paddingBottom: '10px',
                 borderBottom: `1px solid ${colors.borderLight}`,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Icon size={16} style={{ color: col.color }} />
-                <h4 style={{ margin: 0, fontSize: '13.5px', fontWeight: '600', color: colors.text }}>
+                <span
+                  style={{
+                    width: '26px',
+                    height: '26px',
+                    borderRadius: '9999px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)',
+                    border: `1px solid ${isDark ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.08)'}`,
+                  }}
+                >
+                  <Icon size={14} style={{ color: col.color }} />
+                </span>
+                <h4 style={{ margin: 0, fontSize: '13.5px', fontWeight: '600', color: colors.text, letterSpacing: '-0.01em' }}>
                   {col.title}
                 </h4>
               </div>
               <span
                 style={{
                   fontSize: '11px',
-                  fontWeight: '600',
-                  padding: '2px 7px',
-                  borderRadius: '10px',
-                  backgroundColor: isDark ? '#272730' : '#e2e8f0',
+                  fontWeight: '700',
+                  padding: '2px 8px',
+                  borderRadius: '9999px',
+                  backgroundColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.08)',
                   color: colors.textSecondary,
                 }}
               >

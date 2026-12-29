@@ -158,30 +158,29 @@ export function BulkActionBar({
     >
       {/* Outer Liquid Glassmorphism Capsule */}
       <div
-        className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl text-slate-200"
+        className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-full text-white"
         style={{
           pointerEvents: 'auto',
           maxWidth: 'calc(100vw - 24px)',
-          background: 'linear-gradient(180deg, rgba(16, 20, 32, 0.96) 0%, rgba(10, 13, 22, 0.98) 100%)',
-          backdropFilter: 'blur(20px)',
-          WebkitBackdropFilter: 'blur(20px)',
-          border: '1px solid rgba(255, 255, 255, 0.1)',
+          background: 'linear-gradient(135deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.02) 45%, rgba(255,255,255,0.08) 100%), rgba(12, 14, 18, 0.72)',
+          backdropFilter: 'blur(34px) saturate(200%)',
+          WebkitBackdropFilter: 'blur(34px) saturate(200%)',
+          border: '1px solid rgba(255, 255, 255, 0.22)',
           boxShadow: `
-            0 20px 48px -10px rgba(0, 0, 0, 0.95),
-            0 0 0 1px rgba(255, 255, 255, 0.08),
-            inset 0 1px 1px 0 rgba(255, 255, 255, 0.2),
-            inset 0 -1px 1px 0 rgba(0, 0, 0, 0.6),
-            0 0 35px -5px rgba(99, 102, 241, 0.18)
+            0 24px 56px -14px rgba(0, 0, 0, 0.92),
+            inset 0 1px 0 rgba(255, 255, 255, 0.36),
+            inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+            0 0 36px -10px rgba(48, 209, 88, 0.24)
           `,
-          animation: 'bulkBarFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+          animation: 'bulkBarFadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards',
         }}
       >
         {/* 1. Selection Pill Capsule */}
         <div
-          className="flex items-center gap-1.5 p-1 pl-1.5 rounded-xl border border-white/[0.08]"
+          className="flex items-center gap-1.5 p-1 pl-2 rounded-full border border-white/15"
           style={{
-            background: 'rgba(25, 30, 48, 0.65)',
-            boxShadow: 'inset 0 1px 0 0 rgba(255, 255, 255, 0.05)',
+            background: 'rgba(255, 255, 255, 0.08)',
+            boxShadow: 'inset 0 1px 0 0 rgba(255, 255, 255, 0.14)',
           }}
         >
           {/* Select / Deselect All Toggle */}

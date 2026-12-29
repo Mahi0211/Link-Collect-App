@@ -208,27 +208,34 @@ export const Sidebar = ({
         onMouseEnter={() => setHoveredViewId(item.id)}
         onMouseLeave={() => setHoveredViewId((prev) => (prev === item.id ? null : prev))}
         title={item.label}
+        className={isSelected ? 'lg-pill-active' : undefined}
         style={{
           display: 'flex',
           flexDirection: isFullWidth ? 'row' : 'column',
           alignItems: isFullWidth ? 'center' : 'stretch',
           justifyContent: 'space-between',
           gap: '10px',
-          padding: isFullWidth ? '10px 12px' : '11px 10px',
-          borderRadius: '11px',
-          border: `1px solid ${isSelected ? sectionColor : (isHovered ? `${sectionColor}99` : colors.border)}`,
-          backgroundColor: isHighlighted
+          padding: isFullWidth ? '10px 13px' : '11px 11px',
+          borderRadius: '18px',
+          border: isSelected
+            ? undefined
+            : `1px solid ${isHovered ? `${sectionColor}80` : (isDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.08)')}`,
+          background: isSelected
+            ? undefined
+            : isHovered
             ? sectionTint
-            : (isDark ? colors.cardBg : '#ffffff'),
+            : (isDark ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.52)'),
           color: isHighlighted ? colors.text : colors.textSecondary,
           cursor: 'pointer',
-          transition: 'all 0.18s cubic-bezier(0.16, 1, 0.3, 1)',
+          transition: 'all 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
           textAlign: 'left',
           width: '100%',
           minWidth: 0,
-          boxShadow: isHighlighted
-            ? `0 2px 10px ${sectionTint}`
-            : (isDark ? 'none' : colors.shadowSm),
+          boxShadow: isSelected
+            ? undefined
+            : isHovered
+            ? `0 6px 18px -6px ${sectionTint}`
+            : (isDark ? 'inset 0 1px 0 rgba(255,255,255,0.12)' : 'inset 0 1px 0 rgba(255,255,255,0.85)'),
           outline: 'none',
         }}
       >
@@ -304,29 +311,28 @@ export const Sidebar = ({
         />
       )}
 
-      {/* Main Sidebar Shell */}
+      {/* Main Floating Liquid Glass Sidebar Shell */}
       <aside
+        className="lg-surface"
         style={{
           position: isMobile ? 'fixed' : 'relative',
-          top: 0,
-          left: 0,
-          bottom: 0,
-          width: isMobile ? '280px' : (isOpen ? '260px' : '0px'),
+          top: isMobile ? '8px' : 0,
+          left: isMobile ? '8px' : 0,
+          bottom: isMobile ? '8px' : 0,
+          width: isMobile ? '280px' : (isOpen ? '266px' : '0px'),
           maxWidth: '85vw',
-          backgroundColor: isDark ? colors.sidebarBg : '#ffffff',
-          borderRight: (!isMobile && !isOpen) ? 'none' : `1px solid ${colors.border}`,
-          height: '100vh',
-          maxHeight: '100vh',
+          height: isMobile ? 'calc(100vh - 16px)' : 'calc(100vh - 24px)',
+          maxHeight: isMobile ? 'calc(100vh - 16px)' : 'calc(100vh - 24px)',
+          borderRadius: isMobile ? '28px' : '28px',
+          borderWidth: (!isMobile && !isOpen) ? 0 : undefined,
+          opacity: (!isMobile && !isOpen) ? 0 : 1,
           display: 'flex',
           flexDirection: 'column',
           zIndex: isMobile ? 100 : 20,
-          transform: isMobile ? (isOpen ? 'translateX(0)' : 'translateX(-100%)') : 'none',
+          transform: isMobile ? (isOpen ? 'translateX(0)' : 'translateX(calc(-100% - 16px))') : 'none',
           transition: isMobile
-            ? 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
-            : 'width 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
-          boxShadow: isMobile && isOpen
-            ? (isDark ? '0 0 40px rgba(0,0,0,0.85)' : '0 0 30px rgba(0,0,0,0.15)')
-            : 'none',
+            ? 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)'
+            : 'width 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease',
           overflow: 'hidden',
           whiteSpace: 'nowrap',
           flexShrink: 0,
@@ -335,7 +341,7 @@ export const Sidebar = ({
         {/* Workspace Brand Header */}
         <div
           style={{
-            padding: '18px 16px 14px 16px',
+            padding: '16px 16px 13px 16px',
             borderBottom: `1px solid ${colors.borderLight}`,
             display: 'flex',
             alignItems: 'center',
@@ -349,15 +355,20 @@ export const Sidebar = ({
           >
             <div
               style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '9px',
-                background: `linear-gradient(135deg, ${colors.accentFrom}, ${colors.accentTo})`,
+                width: '34px',
+                height: '34px',
+                borderRadius: '12px',
+                background: isDark
+                  ? 'radial-gradient(circle at 30% 25%, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0.06) 68%, rgba(48,209,88,0.20) 100%)'
+                  : 'radial-gradient(circle at 30% 25%, rgba(255,255,255,0.95) 0%, rgba(226,232,240,0.72) 68%, rgba(22,163,74,0.16) 100%)',
+                border: `1px solid ${isDark ? 'rgba(255,255,255,0.26)' : 'rgba(255,255,255,0.95)'}`,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#ffffff',
-                boxShadow: `0 4px 12px ${colors.accentLight}`,
+                color: colors.accent,
+                boxShadow: isDark
+                  ? 'inset 0 1px 0 rgba(255,255,255,0.38), 0 0 20px -8px rgba(48,209,88,0.45)'
+                  : 'inset 0 1px 0 rgba(255,255,255,1), 0 6px 16px -8px rgba(15,23,42,0.18)',
                 flexShrink: 0,
               }}
             >
@@ -378,14 +389,15 @@ export const Sidebar = ({
                 </span>
                 <span
                   style={{
-                    fontSize: '9.5px',
+                    fontSize: '9px',
                     fontWeight: '700',
-                    padding: '2px 5px',
-                    borderRadius: '4px',
-                    backgroundColor: colors.accentLight,
-                    color: colors.accent,
+                    padding: '2px 6px',
+                    borderRadius: '9999px',
+                    backgroundColor: colors.glowAccentBg,
+                    border: `1px solid ${colors.glowAccentBorder}`,
+                    color: isDark ? '#4ADE80' : '#15803D',
                     textTransform: 'uppercase',
-                    letterSpacing: '0.04em',
+                    letterSpacing: '0.05em',
                   }}
                 >
                   PRO
@@ -478,26 +490,26 @@ export const Sidebar = ({
                 position: 'sticky',
                 top: 0,
                 zIndex: 10,
-                backgroundColor: isDark ? colors.sidebarBg : '#ffffff',
+                background: isHeaderSticky
+                  ? (isDark ? 'rgba(12, 14, 18, 0.72)' : 'rgba(255, 255, 255, 0.78)')
+                  : 'transparent',
+                backdropFilter: isHeaderSticky ? 'blur(18px)' : 'none',
+                WebkitBackdropFilter: isHeaderSticky ? 'blur(18px)' : 'none',
                 padding: '6px 0',
                 borderBottom: isHeaderSticky ? `1px solid ${colors.borderLight}` : '1px solid transparent',
-                boxShadow: isHeaderSticky
-                  ? (isDark ? '0 6px 14px rgba(0, 0, 0, 0.35)' : '0 4px 10px rgba(15, 23, 42, 0.06)')
-                  : 'none',
-                transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
+                transition: 'border-color 0.15s ease, background 0.15s ease',
               }}
             >
               <div
                 role="tablist"
                 aria-label="Browse Collections and Tags"
+                className="lg-input"
                 style={{
                   display: 'grid',
                   gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
                   gap: '3px',
                   padding: '3px',
-                  borderRadius: '11px',
-                  backgroundColor: isDark ? 'rgba(255, 255, 255, 0.03)' : '#f1f5f9',
-                  border: `1px solid ${colors.border}`,
+                  borderRadius: '9999px',
                 }}
               >
               {[
@@ -515,25 +527,23 @@ export const Sidebar = ({
                     onClick={() => setActiveBrowseTab(tab.id)}
                     onMouseEnter={() => setHoveredBrowseTab(tab.id)}
                     onMouseLeave={() => setHoveredBrowseTab((prev) => (prev === tab.id ? null : prev))}
+                    className={isTabActive ? 'lg-pill-active' : undefined}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       gap: '6px',
                       padding: '6px 8px',
-                      borderRadius: '8px',
-                      border: `1px solid ${isTabActive ? (isDark ? 'rgba(255, 255, 255, 0.08)' : colors.border) : 'transparent'}`,
-                      backgroundColor: isTabActive
-                        ? (isDark ? colors.bgTertiary : '#ffffff')
-                        : (isTabHovered ? (isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(255, 255, 255, 0.55)') : 'transparent'),
-                      boxShadow: isTabActive
-                        ? (isDark ? '0 1px 4px rgba(0, 0, 0, 0.35)' : colors.shadowSm)
-                        : 'none',
+                      borderRadius: '9999px',
+                      border: '1px solid transparent',
+                      background: isTabActive
+                        ? undefined
+                        : (isTabHovered ? (isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(255, 255, 255, 0.65)') : 'transparent'),
                       cursor: 'pointer',
                       fontSize: '12px',
                       fontWeight: isTabActive ? '600' : '500',
-                      color: isTabActive ? colors.text : (isTabHovered ? colors.text : colors.textSecondary),
-                      transition: 'all 0.16s ease',
+                      color: isTabActive ? (isDark ? '#4ADE80' : '#15803D') : (isTabHovered ? colors.text : colors.textSecondary),
+                      transition: 'all 0.18s ease',
                       minWidth: 0,
                       outline: 'none',
                     }}
@@ -705,31 +715,34 @@ export const Sidebar = ({
                           }
                         }}
                         title={depth > 0 && parentName ? `Sub-collection of ${parentName}` : collection.collectionName}
+                        className={isSelected ? 'lg-pill-active' : undefined}
                         style={{
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
                           padding: `8px 10px 8px ${leftPad}px`,
-                          borderRadius: '8px',
+                          borderRadius: '14px',
                           border: dragOverColIndex === origIndex
                             ? `1.5px dashed ${colors.accent}`
+                            : isSelected
+                            ? undefined
                             : '1.5px solid transparent',
-                          backgroundColor: dragOverColIndex === origIndex
+                          background: dragOverColIndex === origIndex
                             ? colors.accentLight
                             : isSelected
-                            ? (isDark ? 'rgba(99, 102, 241, 0.14)' : 'rgba(79, 70, 229, 0.08)')
+                            ? undefined
                             : 'transparent',
-                          color: isSelected ? colors.accent : colors.textSecondary,
+                          color: isSelected ? (isDark ? '#4ADE80' : '#15803D') : colors.textSecondary,
                           cursor: 'pointer',
                           fontSize: '13px',
                           fontWeight: isSelected ? '600' : '500',
-                          transition: 'all 0.15s ease',
+                          transition: 'all 0.18s ease',
                           textAlign: 'left',
                           width: '100%',
                         }}
                         onMouseEnter={(e) => {
                           if (!isSelected) {
-                            e.currentTarget.style.backgroundColor = isDark ? '#1a1a22' : '#f1f5f9';
+                            e.currentTarget.style.backgroundColor = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.55)';
                             e.currentTarget.style.color = colors.text;
                           }
                         }}
@@ -809,12 +822,12 @@ export const Sidebar = ({
                           <span
                             style={{
                               fontSize: '11px',
-                              padding: '2px 6px',
-                              borderRadius: '10px',
+                              padding: '2px 7px',
+                              borderRadius: '9999px',
                               backgroundColor: isSelected
-                                ? (isDark ? 'rgba(99, 102, 241, 0.25)' : 'rgba(79, 70, 229, 0.15)')
-                                : (isDark ? '#1f1f26' : '#f1f5f9'),
-                              color: isSelected ? colors.accent : colors.textTertiary,
+                                ? colors.glowAccentBg
+                                : (isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)'),
+                              color: isSelected ? (isDark ? '#4ADE80' : '#15803D') : colors.textTertiary,
                               fontWeight: '600',
                               flexShrink: 0,
                             }}
@@ -911,17 +924,18 @@ export const Sidebar = ({
                           key={tag}
                           type="button"
                           onClick={() => handleItemSelect(() => onSelectTag(isTagSelected ? null : tag))}
+                          className={isTagSelected ? 'lg-pill-active' : undefined}
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '4px',
-                            padding: '4px 9px',
-                            borderRadius: '7px',
-                            border: `1px solid ${isTagSelected ? colors.accent : colors.border}`,
+                            padding: '4px 10px',
+                            borderRadius: '9999px',
+                            border: isTagSelected ? undefined : `1px solid ${colors.border}`,
                             backgroundColor: isTagSelected
-                              ? colors.accentLight
-                              : (isDark ? colors.cardBg : '#ffffff'),
-                            color: isTagSelected ? colors.accent : colors.textSecondary,
+                              ? undefined
+                              : (isDark ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.55)'),
+                            color: isTagSelected ? (isDark ? '#4ADE80' : '#15803D') : colors.textSecondary,
                             fontSize: '11.5px',
                             cursor: 'pointer',
                             fontWeight: isTagSelected ? '600' : '500',
@@ -1014,20 +1028,22 @@ export const Sidebar = ({
           </div>
         )}
 
-        {/* Bottom 3-Button Quick-Access Layout (Profile, Social, Chat) */}
+        {/* Bottom 3-Button Floating Glass Dock (Profile, Social, Chat) */}
         <div
           style={{
-            padding: '12px 14px',
+            padding: '10px 12px 12px 12px',
             borderTop: `1px solid ${colors.borderLight}`,
-            backgroundColor: isDark ? 'rgba(0, 0, 0, 0.2)' : 'rgba(0, 0, 0, 0.02)',
             flexShrink: 0,
           }}
         >
           <div
+            className="lg-input"
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(3, 1fr)',
-              gap: '8px',
+              gap: '5px',
+              padding: '5px',
+              borderRadius: '22px',
             }}
           >
             {/* 1. Profile Button */}
@@ -1035,39 +1051,31 @@ export const Sidebar = ({
               type="button"
               onClick={() => handleItemSelect(onOpenEditProfile)}
               title="Profile & Settings"
+              className={isProfileActive ? 'lg-pill-active' : undefined}
               style={{
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
-                padding: '9px 4px 7px 4px',
-                borderRadius: '12px',
-                border: isProfileActive
-                  ? `1.5px solid ${colors.accent}`
-                  : `1px solid ${isDark ? '#262633' : '#e2e8f0'}`,
-                backgroundColor: isProfileActive
-                  ? (isDark ? 'rgba(99, 102, 241, 0.18)' : 'rgba(79, 70, 229, 0.12)')
-                  : (isDark ? '#16161f' : '#ffffff'),
-                color: isProfileActive ? (isDark ? '#a5b4fc' : colors.accent) : colors.textSecondary,
+                padding: '8px 4px 6px 4px',
+                borderRadius: '17px',
+                border: isProfileActive ? undefined : '1px solid transparent',
+                background: isProfileActive ? undefined : 'transparent',
+                color: isProfileActive ? (isDark ? '#4ADE80' : '#15803D') : colors.textSecondary,
                 cursor: 'pointer',
                 position: 'relative',
                 outline: 'none',
-                boxShadow: isProfileActive
-                  ? (isDark ? '0 0 12px rgba(99, 102, 241, 0.25)' : '0 2px 8px rgba(79, 70, 229, 0.15)')
-                  : 'none',
-                transition: 'all 0.18s cubic-bezier(0.16, 1, 0.3, 1)',
+                transition: 'all 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
               }}
               onMouseEnter={(e) => {
                 if (!isProfileActive) {
-                  e.currentTarget.style.backgroundColor = isDark ? '#1f1f2b' : '#f8fafc';
-                  e.currentTarget.style.borderColor = isDark ? '#3d3d52' : '#cbd5e1';
+                  e.currentTarget.style.backgroundColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.6)';
                   e.currentTarget.style.color = colors.text;
                 }
               }}
               onMouseLeave={(e) => {
                 if (!isProfileActive) {
-                  e.currentTarget.style.backgroundColor = isDark ? '#16161f' : '#ffffff';
-                  e.currentTarget.style.borderColor = isDark ? '#262633' : '#e2e8f0';
+                  e.currentTarget.style.backgroundColor = 'transparent';
                   e.currentTarget.style.color = colors.textSecondary;
                 }
               }}
@@ -1144,24 +1152,22 @@ export const Sidebar = ({
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
-                padding: '9px 4px 7px 4px',
-                borderRadius: '12px',
-                border: `1px solid ${isDark ? '#262633' : '#e2e8f0'}`,
-                backgroundColor: isDark ? '#16161f' : '#ffffff',
+                padding: '8px 4px 6px 4px',
+                borderRadius: '17px',
+                border: '1px solid transparent',
+                backgroundColor: 'transparent',
                 color: colors.textSecondary,
                 cursor: 'pointer',
                 position: 'relative',
                 outline: 'none',
-                transition: 'all 0.18s cubic-bezier(0.16, 1, 0.3, 1)',
+                transition: 'all 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = isDark ? '#1f1f2b' : '#f8fafc';
-                e.currentTarget.style.borderColor = isDark ? '#3d3d52' : '#cbd5e1';
+                e.currentTarget.style.backgroundColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.6)';
                 e.currentTarget.style.color = colors.text;
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = isDark ? '#16161f' : '#ffffff';
-                e.currentTarget.style.borderColor = isDark ? '#262633' : '#e2e8f0';
+                e.currentTarget.style.backgroundColor = 'transparent';
                 e.currentTarget.style.color = colors.textSecondary;
               }}
             >
@@ -1233,39 +1239,31 @@ export const Sidebar = ({
               type="button"
               onClick={() => handleItemSelect(onOpenChat)}
               title="Friend Chat & Real-Time Messaging"
+              className={isChatActive ? 'lg-pill-active' : undefined}
               style={{
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
-                padding: '9px 4px 7px 4px',
-                borderRadius: '12px',
-                border: isChatActive
-                  ? `1.5px solid ${colors.accent}`
-                  : `1px solid ${isDark ? '#262633' : '#e2e8f0'}`,
-                backgroundColor: isChatActive
-                  ? (isDark ? 'rgba(99, 102, 241, 0.18)' : 'rgba(79, 70, 229, 0.12)')
-                  : (isDark ? '#16161f' : '#ffffff'),
-                color: isChatActive ? (isDark ? '#a5b4fc' : colors.accent) : colors.textSecondary,
+                padding: '8px 4px 6px 4px',
+                borderRadius: '17px',
+                border: isChatActive ? undefined : '1px solid transparent',
+                background: isChatActive ? undefined : 'transparent',
+                color: isChatActive ? (isDark ? '#4ADE80' : '#15803D') : colors.textSecondary,
                 cursor: 'pointer',
                 position: 'relative',
                 outline: 'none',
-                boxShadow: isChatActive
-                  ? (isDark ? '0 0 12px rgba(99, 102, 241, 0.25)' : '0 2px 8px rgba(79, 70, 229, 0.15)')
-                  : 'none',
-                transition: 'all 0.18s cubic-bezier(0.16, 1, 0.3, 1)',
+                transition: 'all 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
               }}
               onMouseEnter={(e) => {
                 if (!isChatActive) {
-                  e.currentTarget.style.backgroundColor = isDark ? '#1f1f2b' : '#f8fafc';
-                  e.currentTarget.style.borderColor = isDark ? '#3d3d52' : '#cbd5e1';
+                  e.currentTarget.style.backgroundColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.6)';
                   e.currentTarget.style.color = colors.text;
                 }
               }}
               onMouseLeave={(e) => {
                 if (!isChatActive) {
-                  e.currentTarget.style.backgroundColor = isDark ? '#16161f' : '#ffffff';
-                  e.currentTarget.style.borderColor = isDark ? '#262633' : '#e2e8f0';
+                  e.currentTarget.style.backgroundColor = 'transparent';
                   e.currentTarget.style.color = colors.textSecondary;
                 }
               }}

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Layers, Mail, Lock, User, ShieldCheck, Eye, EyeOff, ArrowRight, Loader2, Check } from 'lucide-react';
 import { themes } from '../utils/themes';
 import { api, clearUserSession } from '../utils/api';
+import { LiquidBackdrop } from './LiquidBackdrop';
 
 export function LoginPage({ onLoginSuccess, theme = 'dark' }) {
   // Mode: 'create' (Create Account) or 'login' (Sign In)
@@ -149,9 +150,6 @@ export function LoginPage({ onLoginSuccess, theme = 'dark' }) {
         overflowY: 'auto',
         overflowX: 'hidden',
         backgroundColor: colors.bg,
-        background: isDark
-          ? 'radial-gradient(ellipse at top, #181824 0%, #09090b 100%)'
-          : 'radial-gradient(ellipse at top, #f1f5f9 0%, #ffffff 100%)',
         display: 'flex',
         justifyContent: 'center',
         padding: '40px 16px',
@@ -161,37 +159,40 @@ export function LoginPage({ onLoginSuccess, theme = 'dark' }) {
         zIndex: 50,
       }}
     >
+      <LiquidBackdrop theme={theme} />
       <div
+        className="lg-surface-elevated"
         style={{
           margin: 'auto 0',
-          backgroundColor: isDark ? colors.cardBg : '#ffffff',
-          border: `1px solid ${colors.border}`,
-          borderRadius: '22px',
-          padding: '34px 32px',
+          borderRadius: '30px',
+          padding: '36px 32px',
           width: '100%',
-          maxWidth: '420px',
-          boxShadow: isDark
-            ? '0 25px 50px -12px rgba(0, 0, 0, 0.7)'
-            : '0 20px 40px -15px rgba(0, 0, 0, 0.1)',
-          animation: 'scaleUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+          maxWidth: '428px',
+          animation: 'scaleUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards',
           boxSizing: 'border-box',
           position: 'relative',
+          zIndex: 1,
         }}
       >
         {/* Brand Icon & Heading */}
         <div style={{ textAlign: 'center', marginBottom: '22px' }}>
           <div
             style={{
-              width: '46px',
-              height: '46px',
-              borderRadius: '14px',
-              background: `linear-gradient(135deg, ${colors.accentFrom || '#6366f1'}, ${colors.accentTo || '#9333ea'})`,
+              width: '50px',
+              height: '50px',
+              borderRadius: '16px',
+              background: isDark
+                ? 'radial-gradient(circle at 30% 25%, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0.06) 65%, rgba(48,209,88,0.18) 100%)'
+                : 'radial-gradient(circle at 30% 25%, rgba(255,255,255,0.95) 0%, rgba(226,232,240,0.75) 65%, rgba(22,163,74,0.16) 100%)',
+              border: `1px solid ${isDark ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.95)'}`,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#ffffff',
+              color: isDark ? '#4ADE80' : '#16A34A',
               margin: '0 auto 14px auto',
-              boxShadow: `0 8px 20px ${colors.accentLight || 'rgba(99, 102, 241, 0.25)'}`,
+              boxShadow: isDark
+                ? 'inset 0 1px 0 rgba(255,255,255,0.45), 0 0 28px -8px rgba(48,209,88,0.45)'
+                : 'inset 0 1px 0 rgba(255,255,255,1), 0 12px 24px -10px rgba(15,23,42,0.18)',
             }}
           >
             <Layers size={24} strokeWidth={2.2} />
@@ -202,7 +203,7 @@ export function LoginPage({ onLoginSuccess, theme = 'dark' }) {
               fontSize: '23px',
               fontWeight: '700',
               margin: '0 0 6px 0',
-              letterSpacing: '-0.02em',
+              letterSpacing: '-0.025em',
               fontFamily: 'var(--font-heading)',
               color: colors.text,
             }}
@@ -221,12 +222,11 @@ export function LoginPage({ onLoginSuccess, theme = 'dark' }) {
           </p>
         </div>
 
-        {/* Segmented Tab Switcher */}
+        {/* Segmented Pill Tab Switcher */}
         <div
+          className="lg-input"
           style={{
-            backgroundColor: isDark ? colors.bgTertiary : '#f1f5f9',
-            border: `1px solid ${colors.border}`,
-            borderRadius: '12px',
+            borderRadius: '9999px',
             padding: '4px',
             display: 'flex',
             gap: '4px',
@@ -236,18 +236,18 @@ export function LoginPage({ onLoginSuccess, theme = 'dark' }) {
           <button
             type="button"
             onClick={() => handleTabSwitch('create')}
+            className={mode === 'create' ? 'lg-pill-active' : undefined}
             style={{
               flex: 1,
-              padding: '8px 12px',
-              borderRadius: '8px',
-              border: 'none',
-              backgroundColor: mode === 'create' ? (isDark ? '#27272a' : '#ffffff') : 'transparent',
-              color: mode === 'create' ? colors.text : colors.textTertiary,
+              padding: '8.5px 12px',
+              borderRadius: '9999px',
+              border: '1px solid transparent',
+              background: mode === 'create' ? undefined : 'transparent',
+              color: mode === 'create' ? (isDark ? '#4ADE80' : '#15803D') : colors.textTertiary,
               fontSize: '13px',
               fontWeight: mode === 'create' ? '600' : '500',
               cursor: 'pointer',
-              transition: 'all 0.15s ease',
-              boxShadow: mode === 'create' ? '0 1px 3px rgba(0, 0, 0, 0.15)' : 'none',
+              transition: 'all 0.2s ease',
             }}
           >
             Create Account
@@ -255,18 +255,18 @@ export function LoginPage({ onLoginSuccess, theme = 'dark' }) {
           <button
             type="button"
             onClick={() => handleTabSwitch('login')}
+            className={mode === 'login' ? 'lg-pill-active' : undefined}
             style={{
               flex: 1,
-              padding: '8px 12px',
-              borderRadius: '8px',
-              border: 'none',
-              backgroundColor: mode === 'login' ? (isDark ? '#27272a' : '#ffffff') : 'transparent',
-              color: mode === 'login' ? colors.text : colors.textTertiary,
+              padding: '8.5px 12px',
+              borderRadius: '9999px',
+              border: '1px solid transparent',
+              background: mode === 'login' ? undefined : 'transparent',
+              color: mode === 'login' ? (isDark ? '#4ADE80' : '#15803D') : colors.textTertiary,
               fontSize: '13px',
               fontWeight: mode === 'login' ? '600' : '500',
               cursor: 'pointer',
-              transition: 'all 0.15s ease',
-              boxShadow: mode === 'login' ? '0 1px 3px rgba(0, 0, 0, 0.15)' : 'none',
+              transition: 'all 0.2s ease',
             }}
           >
             Sign In
@@ -637,6 +637,7 @@ export function LoginPage({ onLoginSuccess, theme = 'dark' }) {
           {/* Submit Button */}
           <button
             type="submit"
+            className="lg-btn-chrome"
             disabled={
               loading ||
               !email ||
@@ -645,11 +646,8 @@ export function LoginPage({ onLoginSuccess, theme = 'dark' }) {
             }
             style={{
               width: '100%',
-              padding: '12px',
-              borderRadius: '10px',
-              border: 'none',
-              background: `linear-gradient(135deg, ${colors.accentFrom || '#6366f1'}, ${colors.accentTo || '#9333ea'})`,
-              color: '#ffffff',
+              padding: '12.5px',
+              borderRadius: '9999px',
               fontWeight: '600',
               fontSize: '14px',
               cursor:
@@ -659,19 +657,17 @@ export function LoginPage({ onLoginSuccess, theme = 'dark' }) {
                 (mode === 'create' && (!fullName || !agreeTerms || !confirmPassword))
                   ? 'not-allowed'
                   : 'pointer',
-              transition: 'all 0.2s ease',
               opacity:
                 loading ||
                 !email ||
                 !password ||
                 (mode === 'create' && (!fullName || !agreeTerms || !confirmPassword))
-                  ? 0.6
+                  ? 0.55
                   : 1,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               gap: '8px',
-              boxShadow: `0 4px 14px ${colors.accentLight || 'rgba(99, 102, 241, 0.25)'}`,
               marginTop: '6px',
             }}
           >

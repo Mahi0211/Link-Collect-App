@@ -414,14 +414,13 @@ export const ChatComingSoonPage = ({
         <button
           type="button"
           onClick={onOpenFriends}
+          className="lg-icon-btn"
           style={{
             display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
-            padding: '8px 13px',
-            borderRadius: '9px',
-            border: `1px solid ${colors.border}`,
-            backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#ffffff',
+            padding: '8px 15px',
+            borderRadius: '9999px',
             color: colors.text,
             fontSize: '12.5px',
             fontWeight: '600',
@@ -433,43 +432,41 @@ export const ChatComingSoonPage = ({
         </button>
       </div>
 
-      {/* Main Split Chat Container */}
+      {/* Main Split Liquid Glass Chat Container */}
       <div
+        className="lg-surface"
         style={{
           flex: 1,
           minHeight: 0,
           display: 'grid',
           gridTemplateColumns: 'minmax(240px, 300px) 1fr',
-          borderRadius: '16px',
-          border: `1px solid ${colors.border}`,
-          backgroundColor: isDark ? '#141418' : '#ffffff',
+          borderRadius: '28px',
           overflow: 'hidden',
         }}
       >
         {/* Left Pane: Friend Conversations */}
         <div
           style={{
-            borderRight: `1px solid ${colors.border}`,
+            borderRight: `1px solid ${colors.borderLight}`,
             display: 'flex',
             flexDirection: 'column',
             minHeight: 0,
-            backgroundColor: isDark ? '#111116' : '#f8fafc',
+            backgroundColor: isDark ? 'rgba(255,255,255,0.025)' : 'rgba(255,255,255,0.28)',
           }}
         >
-          <div style={{ padding: '12px', borderBottom: `1px solid ${colors.border}` }}>
+          <div style={{ padding: '12px', borderBottom: `1px solid ${colors.borderLight}` }}>
             <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-              <Search size={14} style={{ position: 'absolute', left: '10px', color: colors.textTertiary }} />
+              <Search size={14} style={{ position: 'absolute', left: '12px', color: colors.textTertiary }} />
               <input
                 type="text"
                 placeholder="Search friends..."
                 value={friendSearch}
                 onChange={(e) => setFriendSearch(e.target.value)}
+                className="lg-input"
                 style={{
                   width: '100%',
-                  padding: '8px 10px 8px 30px',
-                  borderRadius: '8px',
-                  border: `1px solid ${colors.border}`,
-                  backgroundColor: isDark ? '#18181f' : '#ffffff',
+                  padding: '8px 12px 8px 34px',
+                  borderRadius: '9999px',
                   color: colors.text,
                   fontSize: '12.5px',
                   outline: 'none',
@@ -511,13 +508,11 @@ export const ChatComingSoonPage = ({
                   <button
                     type="button"
                     onClick={onOpenFriends}
+                    className="lg-btn-emerald"
                     style={{
-                      padding: '7px 12px',
-                      borderRadius: '8px',
-                      border: 'none',
-                      backgroundColor: colors.accent,
-                      color: '#ffffff',
-                      fontSize: '12px',
+                      padding: '8px 16px',
+                      borderRadius: '9999px',
+                      fontSize: '12.5px',
                       fontWeight: '600',
                       cursor: 'pointer',
                     }}
@@ -535,20 +530,20 @@ export const ChatComingSoonPage = ({
                     type="button"
                     data-testid={`chat-conv-${conv.username}`}
                     onClick={() => setSelectedFriendId(conv.friendId)}
+                    className={isSelected ? 'lg-pill-active' : undefined}
                     style={{
                       width: '100%',
                       textAlign: 'left',
-                      padding: '10px 11px',
-                      marginBottom: '4px',
-                      borderRadius: '10px',
-                      border: `1px solid ${isSelected ? colors.accent : 'transparent'}`,
-                      backgroundColor: isSelected
-                        ? (isDark ? 'rgba(99, 102, 241, 0.16)' : 'rgba(79, 70, 229, 0.1)')
-                        : 'transparent',
+                      padding: '10px 12px',
+                      marginBottom: '5px',
+                      borderRadius: '16px',
+                      border: '1px solid transparent',
+                      backgroundColor: isSelected ? undefined : 'transparent',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '10px',
                       cursor: 'pointer',
+                      transition: 'all 0.18s ease',
                     }}
                   >
                     <div
@@ -556,7 +551,10 @@ export const ChatComingSoonPage = ({
                         width: '36px',
                         height: '36px',
                         borderRadius: '50%',
-                        background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+                        background: isDark
+                          ? 'linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.08) 100%)'
+                          : 'linear-gradient(180deg, #1E2128 0%, #090A0E 100%)',
+                        border: `1px solid ${isDark ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.2)'}`,
                         color: '#ffffff',
                         display: 'flex',
                         alignItems: 'center',
@@ -677,15 +675,23 @@ export const ChatComingSoonPage = ({
                       >
                         <div
                           style={{
-                            padding: '10px 13px',
-                            borderRadius: isMine ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
-                            backgroundColor: isMine
-                              ? colors.accent
-                              : (isDark ? 'rgba(255,255,255,0.06)' : '#f1f5f9'),
-                            color: isMine ? '#ffffff' : colors.text,
-                            fontSize: '13px',
+                            padding: '10px 14px',
+                            borderRadius: isMine ? '20px 20px 6px 20px' : '20px 20px 20px 6px',
+                            background: isMine
+                              ? (isDark
+                                  ? 'linear-gradient(180deg, rgba(52, 211, 153, 0.94) 0%, rgba(34, 197, 94, 0.88) 100%)'
+                                  : 'linear-gradient(180deg, #22C55E 0%, #16A34A 100%)')
+                              : (isDark ? 'rgba(255,255,255,0.09)' : 'rgba(255,255,255,0.78)'),
+                            color: isMine ? (isDark ? '#052010' : '#ffffff') : colors.text,
+                            fontSize: '13.5px',
+                            fontWeight: isMine ? '500' : '400',
                             lineHeight: '1.45',
-                            border: isMine ? 'none' : `1px solid ${colors.border}`,
+                            border: isMine
+                              ? '1px solid rgba(167, 243, 208, 0.65)'
+                              : `1px solid ${colors.border}`,
+                            boxShadow: isMine
+                              ? 'inset 0 1px 0 rgba(255,255,255,0.45), 0 6px 18px -6px rgba(48, 209, 88, 0.45)'
+                              : (isDark ? 'inset 0 1px 0 rgba(255,255,255,0.14)' : 'inset 0 1px 0 rgba(255,255,255,0.9)'),
                           }}
                         >
                           {msg.content && <div>{msg.content}</div>}
@@ -773,12 +779,11 @@ export const ChatComingSoonPage = ({
               {showLinkPicker && (
                 <div
                   data-testid="chat-link-picker"
+                  className="lg-surface-elevated"
                   style={{
                     margin: '0 16px 8px',
                     padding: '10px',
-                    borderRadius: '10px',
-                    border: `1px solid ${colors.border}`,
-                    backgroundColor: isDark ? '#181822' : '#f8fafc',
+                    borderRadius: '20px',
                     maxHeight: '190px',
                     display: 'flex',
                     flexDirection: 'column',
@@ -791,12 +796,11 @@ export const ChatComingSoonPage = ({
                       placeholder="Filter your saved bookmarks to share..."
                       value={linkFilter}
                       onChange={(e) => setLinkFilter(e.target.value)}
+                      className="lg-input"
                       style={{
                         flex: 1,
-                        padding: '6px 10px',
-                        borderRadius: '7px',
-                        border: `1px solid ${colors.border}`,
-                        backgroundColor: isDark ? '#111116' : '#ffffff',
+                        padding: '6px 12px',
+                        borderRadius: '9999px',
                         color: colors.text,
                         fontSize: '12px',
                         outline: 'none',
@@ -857,11 +861,11 @@ export const ChatComingSoonPage = ({
                 onSubmit={handleSendMessage}
                 style={{
                   padding: '12px 16px',
-                  borderTop: `1px solid ${colors.border}`,
+                  borderTop: `1px solid ${colors.borderLight}`,
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
-                  backgroundColor: isDark ? '#18181f' : '#f8fafc',
+                  backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.38)',
                 }}
               >
                 <button
@@ -869,16 +873,17 @@ export const ChatComingSoonPage = ({
                   data-testid="chat-attach-link-btn"
                   title="Attach a saved bookmark"
                   onClick={() => setShowLinkPicker((v) => !v)}
+                  className={showLinkPicker || attachedLink ? 'lg-pill-active' : 'lg-icon-btn'}
                   style={{
-                    padding: '9px',
-                    borderRadius: '9px',
-                    border: `1px solid ${showLinkPicker || attachedLink ? colors.accent : colors.border}`,
-                    backgroundColor: showLinkPicker || attachedLink ? colors.accentLight : 'transparent',
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '9999px',
                     color: showLinkPicker || attachedLink ? colors.accent : colors.textSecondary,
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
+                    flexShrink: 0,
                   }}
                 >
                   <BookmarkPlus size={16} />
@@ -889,14 +894,13 @@ export const ChatComingSoonPage = ({
                   placeholder={`Message @${activeFriend.username}...`}
                   value={composerText}
                   onChange={(e) => handleComposerChange(e.target.value)}
+                  className="lg-input"
                   style={{
                     flex: 1,
-                    padding: '10px 13px',
-                    borderRadius: '10px',
-                    border: `1px solid ${colors.border}`,
-                    backgroundColor: isDark ? '#111116' : '#ffffff',
+                    padding: '10px 16px',
+                    borderRadius: '9999px',
                     color: colors.text,
-                    fontSize: '13px',
+                    fontSize: '13.5px',
                     outline: 'none',
                   }}
                 />
@@ -904,16 +908,14 @@ export const ChatComingSoonPage = ({
                   type="submit"
                   data-testid="chat-send-btn"
                   disabled={isSending || (!composerText.trim() && !attachedLink)}
+                  className="lg-btn-emerald"
                   style={{
-                    padding: '10px 16px',
-                    borderRadius: '10px',
-                    border: 'none',
-                    backgroundColor: colors.accent,
-                    color: '#ffffff',
+                    padding: '10px 18px',
+                    borderRadius: '9999px',
                     fontSize: '13px',
                     fontWeight: '600',
                     cursor: isSending || (!composerText.trim() && !attachedLink) ? 'not-allowed' : 'pointer',
-                    opacity: isSending || (!composerText.trim() && !attachedLink) ? 0.55 : 1,
+                    opacity: isSending || (!composerText.trim() && !attachedLink) ? 0.5 : 1,
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px',

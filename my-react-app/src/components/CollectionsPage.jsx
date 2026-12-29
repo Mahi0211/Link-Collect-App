@@ -307,19 +307,16 @@ export function CollectionsPage({
               <button
                 type="button"
                 onClick={onOpenCreateCollection}
+                className="lg-btn-emerald"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '7px',
-                  padding: '9px 15px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
-                  color: '#ffffff',
+                  padding: '9px 16px',
+                  borderRadius: '9999px',
                   fontSize: '13px',
                   fontWeight: '600',
                   cursor: 'pointer',
-                  boxShadow: '0 4px 12px rgba(99, 102, 241, 0.3)',
                 }}
               >
                 <FolderPlus size={15} />
@@ -329,14 +326,13 @@ export function CollectionsPage({
             <button
               type="button"
               onClick={onBack}
+              className="lg-icon-btn"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '7px',
-                padding: '9px 14px',
-                borderRadius: '10px',
-                border: `1px solid ${colors.border}`,
-                backgroundColor: colors.cardBg,
+                padding: '9px 15px',
+                borderRadius: '9999px',
                 color: colors.text,
                 fontSize: '13px',
                 fontWeight: '600',
@@ -351,6 +347,7 @@ export function CollectionsPage({
 
         {/* Filter & Search Toolbar */}
         <div
+          className="lg-surface"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -359,9 +356,7 @@ export function CollectionsPage({
             gap: '12px',
             marginBottom: '22px',
             padding: '12px 16px',
-            borderRadius: '14px',
-            backgroundColor: colors.cardBg,
-            border: `1px solid ${colors.border}`,
+            borderRadius: '24px',
           }}
         >
           {/* Search Input */}
@@ -513,13 +508,11 @@ export function CollectionsPage({
               <button
                 type="button"
                 onClick={onOpenCreateCollection}
+                className="lg-btn-emerald"
                 style={{
                   marginTop: '6px',
-                  padding: '9px 16px',
-                  borderRadius: '9px',
-                  border: 'none',
-                  backgroundColor: colors.accent,
-                  color: '#ffffff',
+                  padding: '9px 18px',
+                  borderRadius: '9999px',
                   fontSize: '13px',
                   fontWeight: '600',
                   cursor: 'pointer',
@@ -541,12 +534,10 @@ export function CollectionsPage({
               <div
                 key={entry.id || entry.index}
                 data-testid={`collection-card-${entry.id || entry.index}`}
+                className="lg-card"
                 style={{
-                  padding: '18px 20px',
-                  borderRadius: '16px',
-                  backgroundColor: colors.cardBg,
-                  border: `1px solid ${colors.border}`,
-                  boxShadow: isDark ? '0 4px 18px rgba(0, 0, 0, 0.25)' : colors.shadowSm,
+                  padding: '20px 22px',
+                  borderRadius: '24px',
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',

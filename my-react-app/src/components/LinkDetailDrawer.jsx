@@ -314,6 +314,7 @@ export const LinkDetailDrawer = ({
         zIndex: 100,
         display: 'flex',
         justifyContent: 'flex-end',
+        padding: '12px',
       }}
       onClick={onClose}
     >
@@ -321,17 +322,16 @@ export const LinkDetailDrawer = ({
         role="dialog"
         aria-modal="true"
         aria-label="Link Details"
+        className="lg-surface-elevated"
         style={{
           width: '100%',
-          maxWidth: '460px',
+          maxWidth: '468px',
           height: '100%',
-          backgroundColor: isDark ? colors.bgSecondary : '#ffffff',
-          borderLeft: `1px solid ${colors.border}`,
-          boxShadow: colors.shadowLg,
+          borderRadius: '28px',
           display: 'flex',
           flexDirection: 'column',
           overflowY: 'auto',
-          animation: 'slideInRight 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+          animation: 'slideInRight 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards',
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -650,28 +650,17 @@ export const LinkDetailDrawer = ({
                   }
                   handleIncrementWatch();
                 }}
+                className="lg-btn-chrome"
                 style={{
-                  padding: '7px 14px',
-                  borderRadius: '8px',
-                  background: 'linear-gradient(135deg, #6661f1 0%, #793fed 100%)',
-                  color: '#ffffff',
+                  padding: '7px 15px',
+                  borderRadius: '9999px',
                   textDecoration: 'none',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
                   fontSize: '12px',
                   fontWeight: '600',
-                  boxShadow: '0 2px 8px rgba(102, 97, 241, 0.35)',
-                  transition: 'all 0.15s ease',
                   flexShrink: 0,
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = 'translateY(-1px)';
-                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(102, 97, 241, 0.55)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = 'translateY(0)';
-                  e.currentTarget.style.boxShadow = '0 2px 8px rgba(102, 97, 241, 0.35)';
                 }}
               >
                 <span>Visit</span>

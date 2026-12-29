@@ -140,9 +140,7 @@ export function ImportExportModal({ isOpen, onClose, currentLinks = [], collecti
         aria-modal="true"
         aria-label="Import and Export Bookmarks"
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-xl border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] ${
-          isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
-        }`}
+        className="lg-surface-elevated w-full max-w-xl rounded-[28px] overflow-hidden flex flex-col max-h-[90vh]"
       >
         {/* Header */}
         <div

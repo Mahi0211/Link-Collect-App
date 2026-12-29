@@ -1073,6 +1073,7 @@ export function TagsPage({
 
         {/* Filter & Top-Card Ranking Controls */}
         <div
+          className="lg-surface"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -1080,10 +1081,8 @@ export function TagsPage({
             flexWrap: 'wrap',
             gap: '12px',
             marginBottom: '24px',
-            padding: '12px 14px',
-            borderRadius: '14px',
-            backgroundColor: colors.cardBg,
-            border: `1px solid ${colors.border}`,
+            padding: '12px 16px',
+            borderRadius: '24px',
           }}
         >
           <div

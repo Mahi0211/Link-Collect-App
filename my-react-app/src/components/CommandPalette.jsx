@@ -166,15 +166,13 @@ export const CommandPalette = ({
       onClick={onClose}
     >
       <div
+        className="lg-surface-elevated"
         style={{
           width: '100%',
-          maxWidth: '560px',
-          backgroundColor: isDark ? '#141418' : '#ffffff',
-          border: `1px solid ${colors.border}`,
-          borderRadius: '16px',
-          boxShadow: colors.shadowLg,
+          maxWidth: '580px',
+          borderRadius: '28px',
           overflow: 'hidden',
-          animation: 'scaleUp 0.15s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+          animation: 'scaleUp 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards',
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -239,15 +237,17 @@ export const CommandPalette = ({
                   key={item.id}
                   onClick={() => item.run()}
                   onMouseEnter={() => setSelectedIndex(index)}
+                  className={isSelected ? 'lg-pill-active' : undefined}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     padding: '10px 14px',
-                    borderRadius: '8px',
-                    backgroundColor: isSelected ? (isDark ? '#23232c' : '#f1f5f9') : 'transparent',
+                    borderRadius: '14px',
+                    border: '1px solid transparent',
+                    backgroundColor: isSelected ? undefined : 'transparent',
                     cursor: 'pointer',
-                    transition: 'background 0.1s ease',
+                    transition: 'all 0.15s ease',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
@@ -314,14 +314,14 @@ export const CommandPalette = ({
         {/* Footer shortcuts hint */}
         <div
           style={{
-            padding: '10px 16px',
-            borderTop: `1px solid ${colors.border}`,
+            padding: '10px 18px',
+            borderTop: `1px solid ${colors.borderLight}`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             fontSize: '11px',
             color: colors.textTertiary,
-            backgroundColor: isDark ? '#101014' : '#f8fafc',
+            backgroundColor: isDark ? 'rgba(255, 255, 255, 0.03)' : 'rgba(15, 23, 42, 0.03)',
           }}
         >
           <div style={{ display: 'flex', gap: '14px' }}>

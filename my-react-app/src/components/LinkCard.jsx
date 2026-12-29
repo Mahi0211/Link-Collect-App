@@ -274,19 +274,18 @@ export const LinkCard = ({
         draggable={canDrag}
         onDragStart={canDrag ? handleDragStart : undefined}
         onClick={() => !isReadOnly && onInspect && onInspect(itemPayload)}
-        className="list-card-container"
+        className="list-card-container lg-card"
         style={{
-          backgroundColor: isDark ? colors.cardBg : '#ffffff',
-          border: `1px solid ${colors.border}`,
+          borderRadius: '20px',
           cursor: isReadOnly ? 'default' : 'pointer',
         }}
         onMouseEnter={(e) => {
-          e.currentTarget.style.backgroundColor = isDark ? colors.cardHover : '#f8fafc';
-          e.currentTarget.style.borderColor = isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.12)';
+          e.currentTarget.style.transform = 'translateY(-1px)';
+          e.currentTarget.style.borderColor = isDark ? 'rgba(255, 255, 255, 0.28)' : 'rgba(255, 255, 255, 1)';
         }}
         onMouseLeave={(e) => {
-          e.currentTarget.style.backgroundColor = isDark ? colors.cardBg : '#ffffff';
-          e.currentTarget.style.borderColor = colors.border;
+          e.currentTarget.style.transform = 'translateY(0)';
+          e.currentTarget.style.borderColor = '';
         }}
       >
         {/* Top/Main Section on Mobile, Left on Desktop */}
@@ -583,18 +582,16 @@ export const LinkCard = ({
                     e.stopPropagation();
                     if (!safeHref) e.preventDefault();
                   }}
+                  className="lg-btn-chrome"
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '5px',
                     fontSize: '11.5px',
                     fontWeight: '600',
-                    color: '#ffffff',
                     textDecoration: 'none',
-                    padding: '5px 12px',
-                    borderRadius: '6px',
-                    background: 'linear-gradient(135deg, #6661f1 0%, #793fed 100%)',
-                    boxShadow: '0 2px 8px rgba(102, 97, 241, 0.35)',
+                    padding: '5px 13px',
+                    borderRadius: '9999px',
                   }}
                   title="Open in new window"
                 >
@@ -788,29 +785,26 @@ export const LinkCard = ({
       draggable={canDrag}
       onDragStart={canDrag ? handleDragStart : undefined}
       onClick={() => !isReadOnly && onInspect && onInspect(itemPayload)}
+      className="lg-card"
       style={{
-        borderRadius: '14px',
-        backgroundColor: isDark ? colors.cardBg : '#ffffff',
-        border: `1px solid ${colors.border}`,
+        borderRadius: '24px',
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
         cursor: isReadOnly ? 'default' : 'pointer',
-        transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
         position: 'relative',
-        boxShadow: colors.shadowSm,
       }}
       onMouseEnter={(e) => {
         e.currentTarget.style.transform = 'translateY(-3px)';
         e.currentTarget.style.boxShadow = isDark
-          ? '0 12px 24px -6px rgba(0, 0, 0, 0.6)'
-          : '0 12px 24px -6px rgba(0, 0, 0, 0.08)';
-        e.currentTarget.style.borderColor = isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)';
+          ? 'inset 0 1px 0 rgba(255, 255, 255, 0.42), inset 1px 0 0 rgba(255, 255, 255, 0.16), 0 22px 44px -14px rgba(0, 0, 0, 0.85)'
+          : 'inset 0 1px 0 rgba(255, 255, 255, 1), 0 18px 36px -12px rgba(15, 23, 42, 0.22)';
+        e.currentTarget.style.borderColor = isDark ? 'rgba(255, 255, 255, 0.28)' : 'rgba(255, 255, 255, 1)';
       }}
       onMouseLeave={(e) => {
         e.currentTarget.style.transform = 'translateY(0)';
-        e.currentTarget.style.boxShadow = colors.shadowSm;
-        e.currentTarget.style.borderColor = colors.border;
+        e.currentTarget.style.boxShadow = '';
+        e.currentTarget.style.borderColor = '';
       }}
     >
       {/* Top Toolbar Header: Checkbox + Badge Pill (left) & Action Icons (right) — never covers thumbnail */}
@@ -1363,19 +1357,16 @@ export const LinkCard = ({
                   e.stopPropagation();
                   if (!safeHref) e.preventDefault();
                 }}
+                className="lg-btn-chrome"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
                   fontSize: '12px',
                   fontWeight: '600',
-                  color: '#ffffff',
                   textDecoration: 'none',
                   padding: '6px 14px',
-                  borderRadius: '8px',
-                  background: 'linear-gradient(135deg, #6661f1 0%, #793fed 100%)',
-                  boxShadow: '0 2px 8px rgba(102, 97, 241, 0.35)',
-                  transition: 'all 0.15s ease',
+                  borderRadius: '9999px',
                 }}
                 title="Open in new window"
               >
@@ -1436,27 +1427,16 @@ export const LinkCard = ({
                   }
                   if (onToggleWatched && !watched) onToggleWatched(url);
                 }}
+                className="lg-btn-chrome"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
                   fontSize: '12px',
                   fontWeight: '600',
-                  color: '#ffffff',
                   textDecoration: 'none',
                   padding: '6px 14px',
-                  borderRadius: '8px',
-                  background: 'linear-gradient(135deg, #6661f1 0%, #793fed 100%)',
-                  boxShadow: '0 2px 8px rgba(102, 97, 241, 0.35)',
-                  transition: 'all 0.15s ease',
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = 'translateY(-1px)';
-                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(102, 97, 241, 0.55)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = 'translateY(0)';
-                  e.currentTarget.style.boxShadow = '0 2px 8px rgba(102, 97, 241, 0.35)';
+                  borderRadius: '9999px',
                 }}
                 title="Open in new window"
               >

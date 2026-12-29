@@ -108,34 +108,29 @@ export const FilterPopover = ({
       {/* Trigger Button near Add to Collection */}
       <button
         onClick={handleToggleOpen}
+        className={activeCount > 0 ? 'lg-pill-active' : 'lg-icon-btn'}
         style={{
           display: 'flex',
           alignItems: 'center',
           gap: '8px',
           padding: '8px 14px',
-          borderRadius: '8px',
-          border: `1px solid ${activeCount > 0 ? '#6366f1' : colors.border}`,
-          backgroundColor: activeCount > 0
-            ? (isDark ? 'rgba(99, 102, 241, 0.14)' : 'rgba(79, 70, 229, 0.08)')
-            : (isDark ? '#141418' : '#ffffff'),
-          color: activeCount > 0 ? (isDark ? '#a5b4fc' : '#4f46e5') : colors.text,
+          borderRadius: '9999px',
+          color: activeCount > 0 ? (isDark ? '#4ADE80' : '#15803D') : colors.text,
           fontSize: '12.5px',
           fontWeight: '600',
           cursor: 'pointer',
-          transition: 'all 0.15s ease',
-          boxShadow: activeCount > 0 ? '0 2px 8px rgba(99, 102, 241, 0.2)' : 'none',
         }}
         title="Filter Bookmarks"
       >
-        <ListFilter size={15} style={{ color: activeCount > 0 ? '#818cf8' : colors.textTertiary }} />
+        <ListFilter size={15} style={{ color: activeCount > 0 ? colors.accent : colors.textTertiary }} />
         <span>Filters</span>
         {activeCount > 0 && (
           <span
             style={{
-              padding: '1px 6px',
+              padding: '1px 7px',
               borderRadius: '9999px',
-              backgroundColor: '#6366f1',
-              color: '#ffffff',
+              backgroundColor: colors.accent,
+              color: isDark ? '#052010' : '#FFFFFF',
               fontSize: '11px',
               fontWeight: '700',
               lineHeight: '14px',
@@ -150,38 +145,35 @@ export const FilterPopover = ({
       {/* Filter Popover Dialog */}
       {isOpen && (
         <div
+          className="lg-surface-elevated"
           style={{
             position: 'absolute',
             right: 0,
-            top: 'calc(100% + 8px)',
-            width: '320px',
+            top: 'calc(100% + 10px)',
+            width: '328px',
             maxWidth: '90vw',
-            backgroundColor: isDark ? '#111116' : '#ffffff',
-            border: `1px solid ${isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.12)'}`,
-            borderRadius: '16px',
-            boxShadow: isDark
-              ? '0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.05)'
-              : '0 20px 40px -15px rgba(0, 0, 0, 0.18)',
+            borderRadius: '26px',
             padding: '18px',
             zIndex: 80,
             display: 'flex',
             flexDirection: 'column',
             gap: '16px',
-            animation: 'scaleUp 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+            animation: 'scaleUp 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards',
           }}
         >
           {/* Header */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ fontSize: '14.5px', fontWeight: '700', color: colors.text, letterSpacing: '-0.01em' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+              <span style={{ fontSize: '14.5px', fontWeight: '700', color: colors.text, letterSpacing: '-0.015em' }}>
                 Filter Bookmarks
               </span>
               <span
                 style={{
-                  width: '6px',
-                  height: '6px',
+                  width: '7px',
+                  height: '7px',
                   borderRadius: '50%',
-                  backgroundColor: '#818cf8',
+                  backgroundColor: colors.accent,
+                  boxShadow: `0 0 8px ${colors.accent}`,
                   display: 'inline-block',
                 }}
               />

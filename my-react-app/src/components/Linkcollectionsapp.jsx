@@ -32,6 +32,7 @@ import {
 import { themes } from '../utils/themes';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { LiquidBackdrop } from './LiquidBackdrop';
 import { LinkCard } from './LinkCard';
 import { KanbanView } from './KanbanView';
 import { LinkDetailDrawer } from './LinkDetailDrawer';
@@ -1912,6 +1913,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
 
   return (
     <div
+      className="lg-app-shell"
       style={{
         height: '100vh',
         maxHeight: '100vh',
@@ -1922,9 +1924,11 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         color: colors.text,
         display: 'flex',
         fontFamily: 'var(--font-sans)',
+        position: 'relative',
       }}
     >
-      {/* Collapsible Sidebar */}
+      <LiquidBackdrop theme={theme} />
+      {/* Collapsible Floating Glass Sidebar */}
       <Sidebar
         collections={collections}
         activeView={activeView}
@@ -1999,10 +2003,12 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
           display: 'flex',
           flexDirection: 'column',
           minWidth: 0,
-          height: '100vh',
-          maxHeight: '100vh',
+          height: '100%',
+          maxHeight: '100%',
           overflowY: ['editProfile', 'chat', 'collections', 'tags'].includes(activeView) ? 'hidden' : 'auto',
           overflowX: 'hidden',
+          position: 'relative',
+          zIndex: 1,
         }}
       >
         {/* Top Omnibar Header */}
@@ -2142,8 +2148,8 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
             ref={mainContentRef}
             style={{
               flex: 1,
-              padding: isMobile ? '16px 14px' : '28px 32px',
-              maxWidth: '1440px',
+              padding: isMobile ? '14px 12px 24px' : '22px 20px 32px',
+              maxWidth: '1480px',
               width: '100%',
               margin: '0 auto',
               boxSizing: 'border-box',
@@ -2420,19 +2426,16 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
                   <button
                     type="button"
                     onClick={() => setIsAddModalOpen(true)}
+                    className="lg-btn-emerald"
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       gap: '6px',
-                      padding: '8px 14px',
-                      borderRadius: '8px',
-                      backgroundColor: colors.accentLight,
-                      color: colors.accent,
-                      border: `1px solid ${colors.borderActive}30`,
+                      padding: '8px 15px',
+                      borderRadius: '9999px',
                       fontSize: '12.5px',
                       fontWeight: '600',
                       cursor: 'pointer',
-                      transition: 'all 0.15s ease',
                     }}
                   >
                     <Plus size={15} />
@@ -2444,19 +2447,17 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
                       type="button"
                       onClick={handleCheckWorkspaceLinks}
                       disabled={isCheckingLinks}
+                      className="lg-icon-btn"
                       style={{
                         display: 'flex',
                         alignItems: 'center',
                         gap: '6px',
-                        padding: '8px 12px',
-                        borderRadius: '8px',
-                        backgroundColor: isDark ? 'rgba(255, 255, 255, 0.04)' : '#ffffff',
+                        padding: '8px 14px',
+                        borderRadius: '9999px',
                         color: colors.textSecondary,
-                        border: `1px solid ${colors.border}`,
                         fontSize: '12.5px',
                         fontWeight: '600',
                         cursor: isCheckingLinks ? 'wait' : 'pointer',
-                        transition: 'all 0.15s ease',
                       }}
                       title="Run live HTTP health checks across links in this view"
                     >
@@ -3208,25 +3209,13 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
                     } else if (activeFilterCount > 0) handleResetFilters();
                     else setIsAddModalOpen(true);
                   }}
+                  className="lg-btn-emerald"
                   style={{
-                    padding: '9px 18px',
-                    borderRadius: '8px',
-                    border: 'none',
-                    background: 'linear-gradient(135deg, #6661f1 0%, #793fed 100%)',
-                    color: '#ffffff',
-                    fontSize: '13px',
+                    padding: '10px 22px',
+                    borderRadius: '9999px',
+                    fontSize: '13.5px',
                     fontWeight: '600',
                     cursor: 'pointer',
-                    boxShadow: '0 2px 10px rgba(102, 97, 241, 0.35)',
-                    transition: 'all 0.15s ease',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-1px)';
-                    e.currentTarget.style.boxShadow = '0 4px 14px rgba(102, 97, 241, 0.55)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)';
-                    e.currentTarget.style.boxShadow = '0 2px 10px rgba(102, 97, 241, 0.35)';
                   }}
                 >
                   {searchQuery

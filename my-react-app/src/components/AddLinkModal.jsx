@@ -260,16 +260,14 @@ export const AddLinkModal = ({
         role="dialog"
         aria-modal="true"
         aria-label="Save New Link"
+        className="lg-surface-elevated"
         style={{
           width: '100%',
-          maxWidth: '500px',
+          maxWidth: '510px',
           maxHeight: '90vh',
           overflowY: 'auto',
-          backgroundColor: isDark ? colors.bgSecondary : '#ffffff',
-          border: `1px solid ${colors.border}`,
-          borderRadius: '16px',
-          boxShadow: colors.shadowLg,
-          animation: 'scaleUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+          borderRadius: '28px',
+          animation: 'scaleUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards',
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -757,16 +755,13 @@ export const AddLinkModal = ({
             </button>
             <button
               type="submit"
+              className="lg-btn-emerald"
               style={{
-                padding: '9px 20px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: colors.accent,
-                color: '#ffffff',
+                padding: '9px 22px',
+                borderRadius: '9999px',
                 fontSize: '13px',
                 fontWeight: '600',
                 cursor: 'pointer',
-                boxShadow: `0 2px 8px ${colors.accentLight}`,
               }}
             >
               Save Link

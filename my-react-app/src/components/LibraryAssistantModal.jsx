@@ -102,28 +102,27 @@ export function LibraryAssistantModal({
         aria-modal="true"
         aria-label="Personal Library Assistant"
         onClick={(e) => e.stopPropagation()}
+        className="lg-surface-elevated"
         style={{
           width: '100%',
-          maxWidth: '640px',
+          maxWidth: '650px',
           maxHeight: '86vh',
           display: 'flex',
           flexDirection: 'column',
-          borderRadius: '18px',
-          backgroundColor: isDark ? '#141418' : '#ffffff',
-          border: `1px solid ${colors.border}`,
-          boxShadow: colors.shadowLg,
+          borderRadius: '28px',
           overflow: 'hidden',
+          animation: 'scaleUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards',
         }}
       >
         {/* Header */}
         <div
           style={{
-            padding: '16px 20px',
-            borderBottom: `1px solid ${colors.border}`,
+            padding: '16px 22px',
+            borderBottom: `1px solid ${colors.borderLight}`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            backgroundColor: isDark ? 'rgba(99, 102, 241, 0.08)' : '#f8fafc',
+            backgroundColor: isDark ? 'rgba(48, 209, 88, 0.06)' : 'rgba(22, 163, 74, 0.05)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
