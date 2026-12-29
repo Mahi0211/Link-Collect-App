@@ -52,6 +52,7 @@ class ApiClient {
     }
 
     const config = {
+      cache: 'no-store',
       ...options,
       headers,
     };
