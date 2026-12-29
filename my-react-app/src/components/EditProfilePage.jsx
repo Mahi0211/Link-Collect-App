@@ -82,6 +82,7 @@ export function EditProfilePage({
   onBack,
   onDeleteAccount,
   onOpenCollection,
+  onOpenChat,
   theme = 'dark',
 }) {
   const colors = themes[theme] || themes.dark;
@@ -2450,7 +2451,14 @@ export function EditProfilePage({
                     {/* Message Action */}
                     <button
                       type="button"
-                      onClick={() => showFeedback(`Chat with @${curator.username} started!`, 'info')}
+                      data-testid="profile-friend-chat-btn"
+                      onClick={() => {
+                        if (onOpenChat) {
+                          onOpenChat(curator);
+                        } else {
+                          showFeedback(`Chat with @${curator.username} started!`, 'info');
+                        }
+                      }}
                       style={{
                         width: '28px',
                         height: '28px',

@@ -369,6 +369,8 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
   const [isFriendsModalOpen, setIsFriendsModalOpen] = useState(false);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [chatTargetFriend, setChatTargetFriend] = useState(null);
+  const [chatSessionNonce, setChatSessionNonce] = useState(0);
   const [chatHubConnection, setChatHubConnection] = useState(null);
   const [hubStatus, setHubStatus] = useState('disconnected');
   const chatSubscribersRef = useRef(new Set());
@@ -438,21 +440,34 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
       },
     });
 
-    conn.start()
-      .then(() => {
-        if (!isCancelled) {
-          setHubStatus('connected');
-          setChatHubConnection(conn);
-        } else {
-          conn.stop().catch(() => {});
-        }
-      })
-      .catch(() => {
-        if (!isCancelled) setHubStatus('disconnected');
-      });
+    let retryTimer = null;
+    let attempt = 0;
+
+    const startConnection = () => {
+      conn.start()
+        .then(() => {
+          if (!isCancelled) {
+            setHubStatus('connected');
+            setChatHubConnection(conn);
+          } else {
+            conn.stop().catch(() => {});
+          }
+        })
+        .catch(() => {
+          if (isCancelled) return;
+          setHubStatus('disconnected');
+          if (attempt < 5) {
+            attempt += 1;
+            retryTimer = setTimeout(startConnection, 3000 * attempt);
+          }
+        });
+    };
+
+    startConnection();
 
     return () => {
       isCancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
       setChatHubConnection(null);
       conn.stop().catch(() => {});
     };
@@ -1853,7 +1868,7 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
     if (activeView === 'chat') {
       return {
         title: 'Chat & Collaboration',
-        subtitle: 'Realtime chat and collaboration space (Coming soon)',
+        subtitle: 'Private real-time messaging & bookmark sharing with confirmed friends',
       };
     }
     if (activeView === 'collections') {
@@ -2042,14 +2057,22 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
                     setActiveView('all');
                   }
                 }}
+                onOpenChat={(friend) => {
+                  setChatTargetFriend(friend || null);
+                  setChatSessionNonce((n) => n + 1);
+                  setActiveView('chat');
+                  setToast(null);
+                }}
                 theme={theme}
               />
             ) : activeView === 'chat' ? (
               <ChatComingSoonPage
+                key={`chat-${chatSessionNonce}`}
                 onBack={() => setActiveView('all')}
                 onOpenFriends={() => setIsFriendsModalOpen(true)}
                 currentUser={currentUser}
                 allLinks={allLinks}
+                initialFriend={chatTargetFriend}
                 hubConnection={chatHubConnection}
                 hubStatus={hubStatus}
                 onSubscribeChatEvents={subscribeToChatEvents}
@@ -3775,6 +3798,13 @@ export default function LinkCollectionsApp({ data, onLogout, theme: initialTheme
         onSelectFriend={(friend) => {
           setIsFriendsModalOpen(false);
           handleSelectFriend(friend);
+        }}
+        onChatFriend={(friend) => {
+          setIsFriendsModalOpen(false);
+          setChatTargetFriend(friend || null);
+          setChatSessionNonce((n) => n + 1);
+          setActiveView('chat');
+          setToast(null);
         }}
         onSaveFeedLink={(item) => {
           setIsFriendsModalOpen(false);

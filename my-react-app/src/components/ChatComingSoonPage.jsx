@@ -33,6 +33,7 @@ export const ChatComingSoonPage = ({
   onOpenFriends,
   currentUser,
   allLinks = [],
+  initialFriend = null,
   hubConnection,
   hubStatus = 'disconnected',
   onSubscribeChatEvents,
@@ -45,7 +46,8 @@ export const ChatComingSoonPage = ({
 
   const [conversations, setConversations] = useState([]);
   const [conversationsLoaded, setConversationsLoaded] = useState(false);
-  const [selectedFriendId, setSelectedFriendId] = useState(null);
+  const [conversationsError, setConversationsError] = useState('');
+  const [selectedFriendId, setSelectedFriendId] = useState(() => initialFriend?.id ?? null);
   const [messages, setMessages] = useState([]);
   const [loadedThreadForId, setLoadedThreadForId] = useState(null);
   const [friendSearch, setFriendSearch] = useState('');
@@ -69,24 +71,65 @@ export const ChatComingSoonPage = ({
     onUnreadCountChange?.(total);
   };
 
-  // Load confirmed friend conversations on mount
+  // Load confirmed friend conversations on mount (falling back cleanly to confirmed friends list if chat sync fails)
   useEffect(() => {
     let mounted = true;
+    const mergeInitialFriend = (rows) => {
+      if (!initialFriend?.id) return rows;
+      if (rows.some((r) => r.friendId === initialFriend.id)) return rows;
+      return [
+        {
+          friendId: initialFriend.id,
+          username: initialFriend.username,
+          name: initialFriend.name || initialFriend.username,
+          avatarUrl: initialFriend.avatarUrl || null,
+          unreadCount: 0,
+          lastMessage: null,
+          lastMessageAt: null,
+          lastSenderId: null,
+        },
+        ...rows,
+      ];
+    };
+
     api.getChatConversations()
       .then((list) => {
         if (!mounted) return;
-        const rows = Array.isArray(list) ? list : [];
+        const rows = mergeInitialFriend(Array.isArray(list) ? list : []);
         setConversations(rows);
+        setConversationsError('');
         setConversationsLoaded(true);
         recalcAndPublishUnread(rows);
         if (rows.length > 0) {
-          setSelectedFriendId((prev) => prev ?? rows[0].friendId);
+          setSelectedFriendId((prev) => prev ?? initialFriend?.id ?? rows[0].friendId);
         }
       })
-      .catch(() => {
-        if (mounted) {
-          setConversations([]);
-          setConversationsLoaded(true);
+      .catch(async (err) => {
+        if (!mounted) return;
+        try {
+          const fallbackFriends = await api.getFriends().catch(() => []);
+          if (!mounted) return;
+          const mapped = mergeInitialFriend(
+            (Array.isArray(fallbackFriends) ? fallbackFriends : []).map((f) => ({
+              friendId: f.id,
+              username: f.username,
+              name: f.name || f.username,
+              avatarUrl: f.avatarUrl || null,
+              unreadCount: 0,
+              lastMessage: null,
+              lastMessageAt: null,
+              lastSenderId: null,
+            }))
+          );
+          setConversations(mapped);
+          setConversationsError(
+            err?.message || 'Chat history endpoint unavailable. Restart LinkCollect server and refresh if messages do not load.'
+          );
+          if (mapped.length > 0) {
+            setSelectedFriendId((prev) => prev ?? initialFriend?.id ?? mapped[0].friendId);
+          }
+        } finally {
+          if (mounted) setConversationsLoaded(true);
         }
       });
 
@@ -436,6 +479,22 @@ export const ChatComingSoonPage = ({
           </div>
 
           <div style={{ flex: 1, overflowY: 'auto', padding: '8px' }}>
+            {conversationsError && (
+              <div
+                style={{
+                  marginBottom: '8px',
+                  padding: '8px 10px',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(245, 158, 11, 0.35)',
+                  backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                  color: '#f59e0b',
+                  fontSize: '11.5px',
+                  lineHeight: '1.4',
+                }}
+              >
+                {conversationsError}
+              </div>
+            )}
             {!conversationsLoaded ? (
               <div style={{ padding: '24px', textAlign: 'center', color: colors.textSecondary, fontSize: '12.5px' }}>
                 Loading conversations...

@@ -15,7 +15,8 @@ import {
   Activity,
   BookmarkPlus,
   RefreshCw,
-  Star
+  Star,
+  MessageSquare
 } from 'lucide-react';
 import { themes } from '../utils/themes';
 import { api } from '../utils/api';
@@ -27,6 +28,7 @@ export const FriendsModal = ({
   onClose,
   theme = 'dark',
   onSelectFriend,
+  onChatFriend,
   onSaveFeedLink,
   onToast
 }) => {
@@ -495,6 +497,32 @@ export const FriendsModal = ({
                       </div>
 
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <button
+                          type="button"
+                          data-testid="friends-modal-chat-btn"
+                          onClick={() => {
+                            onClose();
+                            onChatFriend?.(friend);
+                          }}
+                          style={{
+                            padding: '6px 11px',
+                            borderRadius: '8px',
+                            border: 'none',
+                            backgroundColor: colors.accent,
+                            color: '#ffffff',
+                            fontSize: '12px',
+                            fontWeight: '600',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                          }}
+                          title={`Chat with @${friend.username}`}
+                        >
+                          <MessageSquare size={13} />
+                          <span>Chat</span>
+                        </button>
+
                         <button
                           onClick={() => {
                             onClose();
